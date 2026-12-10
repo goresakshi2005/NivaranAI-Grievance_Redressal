@@ -1,0 +1,55 @@
+# Nivaran AI - one command: docker compose up --build
+# Services: db (Postgres 16 + pgvector), api (FastAPI + LangGraph), web (React/Vite)
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: nivaran
+      POSTGRES_PASSWORD: nivaran
+      POSTGRES_DB: nivaran
+    ports:
+      - "5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nivaran -d nivaran"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./apps/api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://nivaran:nivaran@db:5432/nivaran
+      DATA_DIR: /nivaran/data
+      HF_HOME: /nivaran/models            # embedding model cache shared with the host (docs/DECISIONS.md #12)
+      HF_HUB_OFFLINE: "1"                 # never download inside the container; models/ is pre-populated
+    ports:
+      - "${API_PORT:-8000}:8000"   # host port; container always 8000
+    volumes:
+      - ./data:/nivaran/data:ro
+      - ./models:/nivaran/models
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/meta/health').status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 300s   # first start embeds 800 history rows on CPU
+
+  web:
+    build: ./apps/web
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+    ports:
+      - "${WEB_PORT:-5173}:5173"   # host port; container always 5173
+    depends_on:
+      - api
+
+volumes:
+  dbdata:

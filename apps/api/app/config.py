@@ -1,0 +1,69 @@
+"""Application settings. Every name here is a variable from spec section 6 (.env.example),
+plus DATA_DIR (docs/DECISIONS.md #2). Thresholds are never inlined elsewhere: read them from here."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # --- database ---
+    DATABASE_URL: str = "postgresql+psycopg://nivaran:nivaran@db:5432/nivaran"
+    DATA_DIR: Path = Field(default=REPO_ROOT / "data")
+
+    # --- LLM (Anthropic) ---
+    ANTHROPIC_API_KEY: str = ""
+    LLM_MODEL: str = "claude-opus-5-5"
+    LLM_EFFORT_DEFAULT: str = "low"
+
+    # --- speech to text ---
+    STT_PROVIDER: Literal["sarvam", "whisper_local", "disabled"] = "sarvam"
+    SARVAM_API_KEY: str = ""
+    SARVAM_STT_MODEL: str = "saaras:v3"
+    WHISPER_MODEL_SIZE: str = "small"
+
+    # --- embeddings ---
+    EMBEDDING_MODEL: str = "paraphrase-multilingual-MiniLM-L12-v2"
+    EMBEDDING_DIM: int = 384
+
+    # --- policy / agents ---
+    GATE_CONFIDENCE_THRESHOLD: float = 0.80
+    RAG_TOP_K: int = 5
+    DEDUP_SIMILARITY_SAME_LOCALITY: float = 0.85
+    DEDUP_SIMILARITY_SAME_TALUKA: float = 0.90
+    DEDUP_WINDOW_HOURS: int = 72
+    RECURRENCE_WINDOW_DAYS: int = 30
+    RECURRENCE_MIN_COUNT: int = 3
+    SLA_RISK_ESCALATE_AT: float = 0.80
+    SLA_JOB_INTERVAL_SECONDS: int = 60
+
+    # --- observability ---
+    LANGFUSE_PUBLIC_KEY: str = ""
+    LANGFUSE_SECRET_KEY: str = ""
+    LANGFUSE_BASE_URL: str = "https://cloud.langfuse.com"
+    LANGFUSE_TRACES_PUBLIC: bool = True
+
+    # --- actions ---
+    WEBHOOK_MODE: Literal["mock", "n8n"] = "mock"
+    N8N_WEBHOOK_URL: str = ""
+    PUBLIC_API_BASE_URL: str = "http://localhost:8000"
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    NOTIFY_FROM: str = "nivaran-demo@example.invalid"
+
+    # --- demo ---
+    DEMO_MODE: bool = True
+    OFFICER_API_TOKEN: str = "change-me"
+
+
+settings = Settings()

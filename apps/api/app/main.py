@@ -1,0 +1,62 @@
+"""Nivaran AI API. Startup: apply schema, validate + load the three CSVs (fail fast on a bad file)."""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+from app.db.session import SessionLocal, apply_schema
+from app.routers import meta
+from app.seed.embed_history import embed_missing_history, history_embedding_count
+from app.seed.load_csvs import load_all
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("nivaran")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    apply_schema()
+    with SessionLocal() as db:
+        counts = load_all(db, settings.DATA_DIR)  # raises CSVSchemaError -> process exits
+        try:
+            counts["history_embedded_now"] = embed_missing_history(db)
+            counts["history_with_embedding"] = history_embedding_count(db)
+        except Exception as exc:  # noqa: BLE001 - the API must still start; /api/meta/health reports it
+            log.error("history embedding skipped: %s", exc)
+    log.info("startup complete; data loaded from %s: %s", settings.DATA_DIR, counts)
+    yield
+
+
+app = FastAPI(
+    title="Nivaran AI - Mock Grievance Backend",
+    version="0.1.0",
+    description="HackFusion 4.0 Agentic AI grievance redressal. Reference data from the three official CSVs.",
+    lifespan=lifespan,
+)
+app.include_router(meta.router)
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
+    code = {404: "not_found", 401: "unauthorized", 403: "forbidden", 409: "conflict"}.get(exc.status_code, "http_error")
+    return _error(exc.status_code, code, str(exc.detail))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+    return _error(422, "validation_error", str(exc.errors()))
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+    log.exception("unhandled error")
+    return _error(500, "internal_error", exc.__class__.__name__)

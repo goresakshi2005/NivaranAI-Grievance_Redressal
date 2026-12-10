@@ -1,0 +1,30 @@
+[project]
+name = "nivaran-api"
+version = "0.1.0"
+description = "Nivaran AI - FastAPI + LangGraph backend (HackFusion 4.0)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.166.0",
+    "uvicorn[standard]==0.56.0",
+    "sqlalchemy==2.1.10",
+    "psycopg[binary]>=3.2,<4",
+    "pgvector==0.5.1",
+    "pydantic-settings==2.16.4",
+    "python-multipart==0.0.34",
+    "httpx==0.29.0",
+    "sentence-transformers==6.3.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0", "httpx2"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
