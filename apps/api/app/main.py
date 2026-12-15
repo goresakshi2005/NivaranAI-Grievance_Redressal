@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.db.session import SessionLocal, apply_schema
-from app.routers import meta
+from app.routers import intake, meta
 from app.seed.embed_history import embed_missing_history, history_embedding_count
 from app.seed.load_csvs import load_all
 
@@ -39,6 +39,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(meta.router)
+app.include_router(intake.router)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -53,7 +54,9 @@ async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
-    return _error(422, "validation_error", str(exc.errors()))
+    # Do not echo the rejected input: it can contain the citizen's text.
+    detail = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+    return _error(422, "validation_error", detail)
 
 
 @app.exception_handler(Exception)

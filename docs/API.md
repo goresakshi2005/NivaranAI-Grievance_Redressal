@@ -13,3 +13,16 @@ Base path `/api`. Live OpenAPI at `http://localhost:8000/docs`; exported `docs/o
 | GET | `/api/meta/health` | `{status, db, llm, stt, langfuse}` |
 
 Errors: `{"error": {"code": "...", "message": "..."}}`.
+
+## Intake (M2)
+
+Citizen endpoints need the header `X-Citizen-Id` (except the first).
+
+| Method | Path | Body -> Response |
+|---|---|---|
+| POST | `/api/citizens` | `{display_name?, phone?, email?, preferred_language}` -> `{citizen_id}` |
+| POST | `/api/intake/sessions` | `{language?}` -> `{session_id, talukas}` |
+| POST | `/api/intake/{session_id}/message` | `{text}` -> `{transcript, draft, needs_clarification, clarifying_question, similar_open_count, llm_unavailable}` |
+| POST | `/api/intake/{session_id}/confirm` | `{draft_edits?: {category_guess, taluka, locality, urgency, language}}` -> `{ticket_id, status}` |
+
+Confirm returns 409 while the draft needs details. Confirming twice returns the same ticket.

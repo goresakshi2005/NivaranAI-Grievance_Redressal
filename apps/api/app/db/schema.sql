@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS citizens (
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE SEQUENCE IF NOT EXISTS ticket_id_seq;         -- NVR-000001 ... (spec 8.1)
+
 CREATE TABLE IF NOT EXISTS tickets (
   ticket_id          text PRIMARY KEY,              -- NVR-000001 ...
   citizen_id         uuid REFERENCES citizens,

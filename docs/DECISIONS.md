@@ -76,3 +76,33 @@ only records choices the spec left open.
 20. **Open question for M5: dedup thresholds.** English renderings of the three scenario C complaints score 0.66 to 0.75
     against each other (0.69 to 0.74 with the full-precision model), below the spec thresholds of 0.85/0.90. Not a
     quantisation effect. Needs a team decision before M5; thresholds are config values, nothing changed yet.
+
+## 2026-12-15 (M2)
+
+21. **If the AI is unavailable the citizen can still file.** The draft keeps their own words, shows a fixed
+    message, and the ticket gets `R7_LLM_UNAVAILABLE`. Names cannot be masked without the AI, so
+    `description_redacted` is a fixed placeholder and officers read `raw_input`. The draft's urgency, scope and
+    sentiment are then neutral defaults (medium, individual, calm), not AI assessments.
+22. **At most two clarifying questions.** Spec 9.5 blocks filing while `missing_fields` is non-empty. A citizen
+    who will not give a contact or time would then never be able to file, so after two questions the draft is
+    allowed through, unless the description itself is missing (red-team input 5 still never creates a ticket).
+23. **Description edits go back through the intake agent** as a new message. Editing the text directly would
+    leave the English and redacted versions out of step. Other draft fields are edited at confirm.
+24. **Tickets created before M3** have no category: `route = human`, `gate_rule_ids = [R0_NO_CATEGORY]`, status
+    `SUBMITTED`. With no category the priority formula uses MEDIUM as the category default.
+25. **Bookkeeping in `intake_sessions.draft`.** The stored JSON also holds `llm_unavailable`,
+    `needs_clarification` and `ticket_id`, which makes a double tap on Confirm return the same ticket. The
+    ticket's own `draft` holds only the spec 9.3 fields.
+26. **Response additions (spec 11.2):** creating a session also returns `talukas` (distinct values from the
+    history data) for the dropdown; a message reply also returns `llm_unavailable`. `similar_open_count` is null
+    until M5. The taluka list in the intake prompt comes from the same query, not from the prompt file.
+27. **`[EMAIL]` placeholder** added beside `[NAME]`, `[PHONE]`, `[ADDRESS]`.
+28. **Refusal fallback enabled** (spec 4.3): if the model declines, Anthropic retries on another Claude model in
+    the same call. The audit row records the model that answered.
+29. **Tests run in `<database>_test`**, created automatically, so they never touch demo data or real ticket
+    numbers. The LLM is always faked and the API key blanked.
+30. **Root `.env` is read when the API runs on the host.** `DATABASE_URL` must still be set to `localhost`
+    there, because the value in `.env` is for Docker.
+
+Open until a key is available: whether 2048 output tokens (spec 4.3) is enough for Marathi drafts, since the
+model's thinking counts towards it. A cut-off answer is treated as R7, so nothing is lost.

@@ -15,4 +15,19 @@ docker compose up --build
 curl http://localhost:8000/api/categories
 ```
 
+### Run without building images (development)
+
+Only the database runs in Docker. Git Bash, from the repo root:
+
+```
+docker compose up -d db
+cd apps/api && python -m venv .venv && .venv/Scripts/python -m pip install -e ".[test,windows]"
+export DATABASE_URL=postgresql+psycopg://nivaran:nivaran@localhost:5432/nivaran
+.venv/Scripts/python -m uvicorn app.main:app --port 8010
+# second terminal
+cd apps/web && npm install && VITE_API_PROXY_TARGET=http://127.0.0.1:8010 npx vite --port 5174
+```
+
+Tests: `python -m pytest` in `apps/api`, `npm test` in `apps/web`. No API key needed.
+
 The README is completed at milestone M10 (see spec section 20.2).
