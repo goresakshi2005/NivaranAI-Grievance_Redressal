@@ -54,6 +54,34 @@ def build_work_order(
     }
 
 
+def build_escalation(
+    ticket: Ticket, category: Category | None, department: Department, requested_by: str, level: int,
+    risk_score: float | None, reason: str,
+) -> dict:
+    """Numbers and places only: the department already has the work order with the description."""
+    return {
+        "event": "escalation.raised",
+        "mock_webhook_id": department.mock_webhook_id,
+        "department_id": department.department_id,
+        "department_name": department.department_name,
+        "ticket_id": ticket.ticket_id,
+        "category_id": ticket.category_id,
+        "subcategory": category.subcategory if category else None,
+        "priority": ticket.priority_label,
+        "status": ticket.status,
+        "sla_days": ticket.sla_days,
+        "due_at": ticket.due_at.isoformat() if ticket.due_at else None,
+        "taluka": ticket.taluka,
+        "locality": ticket.locality,
+        "level": level,
+        "risk_score": risk_score,
+        "reason": reason,
+        "requested_by": requested_by,
+        "trace_url": ticket.langfuse_trace_url,
+        "note": "Synthetic demo escalation. No real department is contacted.",
+    }
+
+
 def post_json(url: str, payload: dict) -> int | None:
     """Returns the HTTP status, or None when the endpoint could not be reached."""
     try:

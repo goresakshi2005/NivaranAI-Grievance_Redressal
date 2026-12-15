@@ -1,4 +1,4 @@
-"""Officer review queue and actions (spec 11.4). Escalation comes in M7."""
+"""Officer review queue and actions (spec 11.4)."""
 from __future__ import annotations
 
 import secrets
@@ -13,14 +13,15 @@ from app.agents.nodes.intake import NOT_REDACTED
 from app.agents.nodes.policy_gate import RULES
 from app.config import settings
 from app.db.models import (
-    AuditLog, Category, Citizen, Department, History, Incident, Notification, StatusHistory, Ticket, WebhookDelivery,
+    AuditLog, Category, Citizen, Department, Escalation, History, Incident, Notification, StatusHistory, Ticket, WebhookDelivery,
 )
 from app.db.session import get_db
 from app.services.audit import write_audit
 from app.services.incidents import display_id, unlink
 from app.services.priority import LEVELS
+from app.services.sla_predictor import risk_label
 from app.services.status import PolicyViolation, can_change
-from app.tools.registry import Actor, propose_resolution, run_assignment, update_status
+from app.tools.registry import Actor, propose_resolution, raise_escalation, run_assignment, update_status
 
 
 def require_officer(authorization: str = Header(default="")) -> None:
@@ -79,7 +80,8 @@ def _packet(
             "title": incident.title,
         },
         "sla": {
-            "days": t["sla_days"], "due_at": t["due_at"], "risk_score": t["sla_risk_score"], "risk_label": None,  # M7
+            "days": t["sla_days"], "due_at": t["due_at"], "risk_score": t["sla_risk_score"],
+            "risk_label": None if t["sla_risk_score"] is None else risk_label(t["sla_risk_score"]),
             "escalation_level": t["escalation_level"],
         },
         "trace_url": t["langfuse_trace_url"],
@@ -139,6 +141,7 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
     history = db.scalars(select(StatusHistory).where(StatusHistory.ticket_id == ticket_id).order_by(StatusHistory.id))
     audit = db.scalars(select(AuditLog).where(AuditLog.ticket_id == ticket_id).order_by(AuditLog.audit_id))
     sent = db.scalars(select(Notification).where(Notification.ticket_id == ticket_id).order_by(Notification.id))
+    raised = db.scalars(select(Escalation).where(Escalation.ticket_id == ticket_id).order_by(Escalation.id))
     deliveries = db.scalars(select(WebhookDelivery).where(WebhookDelivery.ticket_id == ticket_id).order_by(WebhookDelivery.id))
     return {
         **_packet(*row, evidence),
@@ -153,6 +156,7 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
             # The callback URL holds the signature, so it stays out of the browser.
             w.as_dict() | {"payload": {k: v for k, v in w.payload.items() if k != "callback_url"}} for w in deliveries
         ],
+        "escalations": [e.as_dict() for e in raised],
         "needs_summary": ticket.description_redacted == NOT_REDACTED,
         "resolution_text": ticket.resolution_text,
         "demo_mode": settings.DEMO_MODE,
@@ -162,8 +166,8 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
 class ActionIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
-        "approve_assignment", "override_department", "resolve", "reject", "add_note", "set_priority", "confirm_incident",
-        "unlink_incident",
+        "approve_assignment", "override_department", "resolve", "reject", "add_note", "set_priority", "escalate",
+        "confirm_incident", "unlink_incident",
     ]
     department_id: str | None = None
     resolution_text: str | None = Field(default=None, max_length=2000)
@@ -233,6 +237,12 @@ def act(ticket_id: str, body: ActionIn, db: Session = Depends(get_db)) -> dict:
         db.rollback()
         update_status(ticket_id, "REJECTED", actor, note)
         reason = "Rejected the complaint."
+
+    elif body.action == "escalate":
+        note = _need(body.note, "give a reason")
+        db.rollback()
+        result = raise_escalation(ticket_id, "officer", None, note, actor)
+        reason, output = f"Escalated to level {result['level']}.", result
 
     elif body.action == "set_priority":
         new = _need(body.priority, "choose a priority")

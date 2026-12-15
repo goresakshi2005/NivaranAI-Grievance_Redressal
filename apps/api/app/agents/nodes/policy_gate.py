@@ -13,8 +13,7 @@ from app.config import settings
 from app.db.models import Category, Ticket
 from app.db.session import SessionLocal
 from app.services.audit import write_audit
-
-COORDINATION_DEPARTMENT = "D020"  # spec 8.4, R0: District Grievance Coordination Cell
+from app.tools.registry import COORDINATION_DEPARTMENT
 
 # Evaluation order. The first rule that matches is the primary reason.
 RULES = {

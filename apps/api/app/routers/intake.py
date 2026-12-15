@@ -7,7 +7,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, text, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.agents.graph import run_ticket
@@ -22,6 +22,7 @@ from app.services.duplicates import find_candidates
 from app.services.embeddings import embed_text
 from app.services.places import known_localities
 from app.services.priority import priority
+from app.services.status import next_ticket_id
 
 log = logging.getLogger(__name__)
 
@@ -210,7 +211,7 @@ def confirm(
         raise HTTPException(409, "the draft still needs details before it can be submitted")
 
     edited = _apply_edits(draft, body.draft_edits, _talukas(db))
-    ticket_id = f"NVR-{db.scalar(text("SELECT nextval('ticket_id_seq')")):06d}"
+    ticket_id = next_ticket_id(db)
     final: IntakeDraft = draft.intake_draft()
     # Safe starting point: unclassified and waiting for a human until the graph has run the policy gate.
     rules = ["R0_NO_CATEGORY"] + (["R7_LLM_UNAVAILABLE"] if draft.llm_unavailable else [])

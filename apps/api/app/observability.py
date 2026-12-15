@@ -134,7 +134,9 @@ def current_trace_id() -> str | None:
 
 
 @contextmanager
-def trace(seed: str, name: str, *, session_id: str | None = None, input: Any = None) -> Iterator[Observation]:
+def trace(
+    seed: str, name: str, *, session_id: str | None = None, input: Any = None, trace_name: str = TRACE_NAME
+) -> Iterator[Observation]:
     """Opens (or continues) the trace that belongs to `seed`."""
     trace_id = trace_id_for(seed)
     if trace_id is None:
@@ -142,7 +144,7 @@ def trace(seed: str, name: str, *, session_id: str | None = None, input: Any = N
         return
     token = _trace_id.set(trace_id)
     try:
-        with _open(lambda: propagate_attributes(trace_name=TRACE_NAME, session_id=session_id)):
+        with _open(lambda: propagate_attributes(trace_name=trace_name, session_id=session_id)):
             with _open(lambda: _client.start_as_current_observation(
                 trace_context={"trace_id": trace_id}, name=name, as_type="agent", input=_clean(input)
             )) as observation:

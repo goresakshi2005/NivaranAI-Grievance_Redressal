@@ -46,7 +46,24 @@ def post_validate(raw: Classification, known_ids: set[str]) -> Classification:
     )
 
 
+def _chosen_by_officer(state: GraphState) -> GraphState:
+    """A coordination case: the officer picked the category, so there is nothing for the AI to guess."""
+    category_id, reason = state["category_id"], "An officer chose this category."
+    with SessionLocal() as db:
+        category = db.get(Category, category_id)
+        write_audit(
+            db, actor_type="HUMAN_OFFICER", actor_id="officer", step="classify", action="classified",
+            ticket_id=state["ticket_id"], affected_record=f"tickets/{state['ticket_id']}", confidence=1.0,
+            output={"category_id": category_id}, reason=reason,
+        )
+        db.commit()
+        public = not (category.sensitive or category.identity_hiding)
+    return {"classification_confidence": 1.0, "classification_rationale": reason, "alternatives": [], "text_public": public}
+
+
 def classify(state: GraphState) -> GraphState:
+    if state.get("category_id"):
+        return _chosen_by_officer(state)
     draft = state["draft"]
     # The redacted text reads the same for classification and keeps names out of the rationale, which is logged.
     redacted = draft["description_redacted"] != NOT_REDACTED

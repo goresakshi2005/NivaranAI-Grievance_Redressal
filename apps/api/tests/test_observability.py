@@ -218,3 +218,22 @@ def test_wrong_keys_are_reported_and_harmless(monkeypatch):
     observability.init()
     assert observability.health() == "error"
     observability.shutdown()
+
+
+def test_sla_run_is_traced_only_when_it_does_something(file_ticket, db, spans):
+    from sqlalchemy import text as sql
+
+    from app.services.sla_predictor import run_predictor
+    db.execute(sql("UPDATE tickets SET status = 'CLOSED'"))
+    db.commit()
+    t = file_ticket(draft(), category("C005"))
+    before = len(spans.all())
+    run_predictor()
+    assert len(spans.all()) == before
+    db.execute(sql("UPDATE tickets SET created_at = created_at - interval '40 hours', due_at = due_at - interval '40 hours' WHERE ticket_id = :t"), {"t": t.id})
+    db.commit()
+    run_predictor()
+    new = spans.all()[before:]
+    assert {"sla-run", f"assess:{t.id}", "tool:raise_escalation", "tool:fire_webhook"} <= {s.name for s in new}
+    trace_ids = {format(s.context.trace_id, "032x") for s in new}
+    assert {a["trace_id"] for a in t.packet()["audit"] if a["actor_type"] == "SCHEDULER"} == trace_ids

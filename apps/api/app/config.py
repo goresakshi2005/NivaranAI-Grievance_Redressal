@@ -42,7 +42,8 @@ class Settings(BaseSettings):
     RECURRENCE_WINDOW_DAYS: int = 30
     RECURRENCE_MIN_COUNT: int = 3
     SLA_RISK_ESCALATE_AT: float = 0.80
-    SLA_JOB_INTERVAL_SECONDS: int = 60
+    SLA_ESCALATE_MIN_ELAPSED: float = 0.75  # share of the SLA that must have passed, docs/DECISIONS.md #63
+    SLA_JOB_INTERVAL_SECONDS: int = 60  # 0 switches the job off
 
     # --- observability ---
     LANGFUSE_PUBLIC_KEY: str = ""

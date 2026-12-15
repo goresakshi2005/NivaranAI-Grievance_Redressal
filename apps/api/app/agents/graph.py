@@ -62,10 +62,10 @@ def build_graph(nodes: tuple[Node, ...] = (classify, policy_gate, case_memory, d
 GRAPH = build_graph()
 
 
-def run_ticket(ticket_id: str, trace_seed: str | None = None) -> GraphState:
+def run_ticket(ticket_id: str, trace_seed: str | None = None, category_id: str | None = None) -> GraphState:
     """Background task started when the citizen confirms. A new ticket is already `human` / SUBMITTED, so even a
     crash here leaves it visible in the officer queue. `trace_seed` is the intake session, so that the chat and this
-    run share one trace."""
+    run share one trace. `category_id` is set when an officer already chose it."""
     seed = trace_seed or ticket_id
     with SessionLocal() as db:
         ticket = db.get(Ticket, ticket_id)
@@ -77,7 +77,10 @@ def run_ticket(ticket_id: str, trace_seed: str | None = None) -> GraphState:
                 ticket = db.get(Ticket, ticket_id)
                 ticket.langfuse_trace_id, ticket.langfuse_trace_url = trace_id, url
                 db.commit()
-        state = GRAPH.invoke({"ticket_id": ticket_id, "entry": "new", "draft": draft, "errors": []})
+        start: GraphState = {"ticket_id": ticket_id, "entry": "new", "draft": draft, "errors": []}
+        if category_id:
+            start["category_id"] = category_id
+        state = GRAPH.invoke(start)
         with SessionLocal() as db:
             ticket = db.get(Ticket, ticket_id)
             rules, incident = ticket.gate_rule_ids, ticket.incident_id

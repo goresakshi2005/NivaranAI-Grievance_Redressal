@@ -1,18 +1,28 @@
-"""SLA statistics and prediction (spec 8.7). M1: category_stats computed from history rows that have a
-resolution_date. M7 adds the scheduled risk scoring and escalation."""
+"""SLA statistics, risk scoring and escalation (spec 8.7). Statistics come from history rows that have a
+resolution_date; they are demo data, so every result is labelled an estimate."""
 from __future__ import annotations
 
 import datetime as dt
 import logging
+import uuid
 from dataclasses import dataclass
 from typing import Iterable
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Category, CategoryStats, History
+from app.config import settings
+from app.db.models import Category, CategoryStats, Escalation, History, Ticket
+from app.db.session import SessionLocal
+from app.observability import flush, label_trace, observe, trace
+from app.services.audit import write_audit
+from app.services.identity import mask_pii
+from app.services.places import same_locality
+from app.tools.registry import ESCALATABLE, Actor, raise_escalation
 
 log = logging.getLogger(__name__)
+
+COORDINATION_CATEGORY = "C029"  # spec 3.1: "Repeated unresolved civic issue", what a hotspot becomes
 
 
 @dataclass(frozen=True)
@@ -87,3 +97,158 @@ def compute_category_stats(db: Session) -> int:
     db.commit()
     log.info("category_stats computed for %d categories", n)
     return n
+
+
+# --- risk (spec 8.7) ----------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Risk:
+    score: float
+    label: str
+    elapsed: float  # share of the SLA that has passed
+    overdue: bool
+
+    @property
+    def should_escalate(self) -> bool:
+        """High risk alone is not enough: in the demo history most categories overran their SLA, so most tickets
+        would escalate within a minute of filing (docs/DECISIONS.md #63)."""
+        return self.label == "HIGH" and self.elapsed >= settings.SLA_ESCALATE_MIN_ELAPSED
+
+
+def risk_label(score: float) -> str:
+    return "HIGH" if score >= settings.SLA_RISK_ESCALATE_AT else "MEDIUM" if score >= 0.5 else "LOW"
+
+
+def assess(created_at: dt.datetime, sla_days: int, p80_days: float, breach_rate: float, now: dt.datetime) -> Risk:
+    age = (now - created_at).total_seconds() / 86400
+    elapsed = age / sla_days
+    expected = max(p80_days, age)
+    score = min(1.0, max(0.0, 0.5 * elapsed + 0.35 * expected / sla_days + 0.15 * breach_rate))
+    score = round(score, 4)
+    return Risk(score, risk_label(score), round(elapsed, 4), age > sla_days)
+
+
+def _statistics(db: Session) -> tuple[dict[str, tuple[float, float]], tuple[float, float]]:
+    """(p80_days, breach_rate) per category, and the overall values for categories without history."""
+    per_category = {s.category_id: (float(s.p80_days), float(s.breach_rate)) for s in db.scalars(select(CategoryStats))}
+    overall = global_stats(
+        HistRow(h.category_id, h.submission_date, h.resolution_date, h.sla_days, bool(h.ai_auto_closed))
+        for h in db.execute(select(
+            History.category_id, History.submission_date, History.resolution_date, History.sla_days, History.ai_auto_closed
+        ))
+    )
+    return per_category, (overall["p80_days"], overall["breach_rate"]) if overall else (0.0, 0.0)
+
+
+def assess_open_tickets(db: Session, now: dt.datetime) -> list[tuple[Ticket, Risk]]:
+    per_category, overall = _statistics(db)
+    tickets = db.scalars(select(Ticket).where(Ticket.status.in_(ESCALATABLE), Ticket.sla_days > 0).order_by(Ticket.created_at))
+    return [(t, assess(t.created_at, t.sla_days, *per_category.get(t.category_id, overall), now)) for t in tickets]
+
+
+# --- recurrence -----------------------------------------------------------------------------------------------
+
+@dataclass
+class Hotspot:
+    category_id: str
+    taluka: str | None
+    locality: str
+    tickets: list[Ticket]  # oldest first
+
+    @property
+    def newest(self) -> Ticket:
+        return self.tickets[-1]
+
+
+def find_hotspots(db: Session, now: dt.datetime) -> list[Hotspot]:
+    """Places where the same kind of problem keeps coming back. Coordination cases are not counted: they are about
+    the hotspot itself."""
+    since = now - dt.timedelta(days=settings.RECURRENCE_WINDOW_DAYS)
+    rows = db.scalars(select(Ticket).where(
+        Ticket.created_at >= since, Ticket.category_id.is_not(None), Ticket.locality.is_not(None),
+        Ticket.status != "REJECTED", Ticket.category_id != COORDINATION_CATEGORY,
+    ).order_by(Ticket.created_at, Ticket.ticket_id))
+    spots: list[Hotspot] = []
+    for t in rows:
+        spot = next((s for s in spots if s.category_id == t.category_id and (not s.taluka or not t.taluka or s.taluka == t.taluka)
+                     and same_locality(s.locality, t.locality, same_taluka=bool(s.taluka and s.taluka == t.taluka))), None)
+        if spot is None:
+            spots.append(Hotspot(t.category_id, t.taluka, t.locality, [t]))
+        else:
+            spot.tickets.append(t)
+            spot.taluka = spot.taluka or t.taluka
+    found = [s for s in spots if len(s.tickets) >= settings.RECURRENCE_MIN_COUNT]
+    return sorted(found, key=lambda s: -len(s.tickets))
+
+
+def _record_hotspots(db: Session, now: dt.datetime) -> int:
+    """One `recurrence` row per hotspot and day, on its newest ticket. It is information, so no level is raised."""
+    today = now.astimezone(dt.UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    added = 0
+    for spot in find_hotspots(db, now):
+        ids = [t.ticket_id for t in spot.tickets]
+        if db.scalar(select(Escalation.id).where(
+            Escalation.kind == "recurrence", Escalation.ts >= today, Escalation.ticket_id.in_(ids)).limit(1)):
+            continue
+        reason = mask_pii(f"{len(ids)} similar complaints in {spot.locality} in the last {settings.RECURRENCE_WINDOW_DAYS} days.")
+        newest = spot.newest.ticket_id
+        db.add(Escalation(ticket_id=newest, kind="recurrence", reason=reason, level=spot.newest.escalation_level))
+        write_audit(
+            db, actor_type="SCHEDULER", actor_id="sla_predictor", step="sla", action="recurrence_found", ticket_id=newest,
+            affected_record=f"tickets/{newest}", output={"tickets": ids}, reason=reason,
+        )
+        added += 1
+    return added
+
+
+# --- the job ---------------------------------------------------------------------------------------------------
+
+def run_predictor(now: dt.datetime | None = None) -> dict:
+    """Scores every open ticket and escalates those about to run late. Safe to run twice at once: each escalation
+    re-checks the level under a row lock."""
+    now = now or dt.datetime.now(dt.UTC)
+    with SessionLocal() as db:
+        assessed = assess_open_tickets(db, now)
+        due: list[tuple[str, Risk, int]] = []
+        for ticket, risk in assessed:
+            ticket.sla_risk_score = risk.score
+            if ticket.escalation_level == 0 and risk.should_escalate or ticket.escalation_level == 1 and risk.overdue:
+                due.append((ticket.ticket_id, risk, ticket.escalation_level))
+        hotspots = _record_hotspots(db, now)
+        scores = [(t.ticket_id, r) for t, r in assessed]
+        db.commit()
+    escalated = _escalate(due, scores) if due else []
+    if escalated or hotspots:
+        log.info("sla run: %d tickets, escalated %s, %d new hotspots", len(scores), escalated, hotspots)
+    return {"evaluated": len(scores), "escalated": escalated, "new_hotspots": hotspots}
+
+
+def _escalate(due: list[tuple[str, Risk, int]], scores: list[tuple[str, Risk]]) -> list[str]:
+    """Runs that change nothing are not traced: at one run a minute they would bury the useful ones."""
+    actor = Actor("SCHEDULER", "sla_predictor")
+    done = []
+    with trace(str(uuid.uuid4()), "sla-run", trace_name="sla-run", input={"open_tickets": len(scores)}) as root:
+        for ticket_id, risk in scores:
+            with observe(f"assess:{ticket_id}", "evaluator") as span:
+                span.update(output={"risk_score": risk.score, "risk_label": risk.label, "sla_used": risk.elapsed, "overdue": risk.overdue})
+        for ticket_id, risk, level in due:
+            used = f"{risk.elapsed:.0%} of the allowed time has passed"
+            reason = (f"The deadline has passed ({used})." if level else
+                      f"Likely to miss its deadline: {used}, estimated risk {risk.score:.2f} (from demo history).")
+            try:
+                result = raise_escalation(ticket_id, "sla_risk", risk.score, reason, actor, from_level=level, rule_id="SLA_RISK_HIGH")
+                if not result.get("skipped"):
+                    done.append(ticket_id)
+            except Exception as exc:  # noqa: BLE001 - one ticket must not stop the others
+                log.warning("escalation of %s failed: %s", ticket_id, type(exc).__name__)
+        root.update(output={"escalated": done})
+        label_trace(tags=["job:sla"], metadata={"escalated": len(done)})
+    flush()
+    return done
+
+
+def scheduled_run() -> None:
+    try:
+        run_predictor()
+    except Exception as exc:  # noqa: BLE001 - try again at the next interval
+        log.error("sla run failed: %s", type(exc).__name__)

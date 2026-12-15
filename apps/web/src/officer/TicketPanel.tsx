@@ -35,8 +35,11 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
           <p>{ticket.assignee ? `Assigned to: ${ticket.assignee}` : `Proposed department: ${ticket.department?.name ?? "none"}`}</p>
           {ticket.webhooks.map((w) => (
             <p key={w.id}>
-              Mock work order {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
+              Mock {label(w.kind)} {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
             </p>
+          ))}
+          {ticket.escalations.map((e) => (
+            <p key={e.id} className="break-words text-red-900">{e.kind === "recurrence" ? "Hotspot" : `Escalation level ${e.level}`}: {e.reason}</p>
           ))}
           {ticket.trace_url && <p>Public decision trace: <TraceAnchor url={ticket.trace_url} label={`Trace of ${ticket.ticket_id}`} /></p>}
           {ticket.resolution_text && <p className="break-words">Proposed resolution: {ticket.resolution_text}</p>}

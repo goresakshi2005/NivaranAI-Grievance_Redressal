@@ -65,3 +65,14 @@ A change the policy forbids returns 409 `policy_violation`.
 | GET | `/api/traces` | public list: `{ticket_id, trace_url, route, primary_rule, created_at}` |
 
 `/api/meta/health` now reports `langfuse` as `ok` only if the server accepted the keys.
+
+## SLA (M7)
+
+Officer token required.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/sla/board` | open tickets by risk, hotspots, work per department |
+| POST | `/api/sla/run` | run the predictor now: `{evaluated, escalated, new_hotspots}` |
+| POST | `/api/sla/coordination-case` | `{ticket_id}` of a hotspot ticket: opens one C029 case |
+| POST | `/api/review/{ticket_id}/action` | adds `escalate` (needs `note`) |

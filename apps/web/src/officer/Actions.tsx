@@ -11,12 +11,12 @@ const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 export function available(status: string): Kind[] {
   switch (status) {
     case "SUBMITTED":
-      return ["approve_assignment", "override_department", "reject", "set_priority", "add_note"];
+      return ["approve_assignment", "override_department", "escalate", "reject", "set_priority", "add_note"];
     case "UNDER_REVIEW":
-      return ["approve_assignment", "override_department", "resolve", "reject", "set_priority", "add_note"];
+      return ["approve_assignment", "override_department", "resolve", "escalate", "reject", "set_priority", "add_note"];
     case "ASSIGNED":
     case "IN_PROGRESS":
-      return ["resolve", "override_department", "reject", "set_priority", "add_note"];
+      return ["resolve", "override_department", "escalate", "reject", "set_priority", "add_note"];
     case "RESOLVED_PENDING_CONFIRMATION":
       return ["set_priority", "add_note"];
     default:
@@ -28,6 +28,7 @@ const LABEL: Record<Kind, string> = {
   approve_assignment: "Approve assignment",
   override_department: "Change department",
   resolve: "Propose resolution",
+  escalate: "Escalate",
   reject: "Reject",
   set_priority: "Set priority",
   add_note: "Add note",
@@ -36,6 +37,7 @@ const LABEL: Record<Kind, string> = {
 const TEXT: Partial<Record<Kind, string>> = {
   resolve: "Resolution (shown to the citizen)",
   reject: "Reason (shown to the citizen)",
+  escalate: "Reason (sent to the department, no names or phone numbers)",
   add_note: "Note (officers only)",
 };
 
@@ -53,7 +55,7 @@ export default function Actions({ ticket, auth, onDone }: Props) {
     api.departments().then((rows) => setDepartments(rows.map((d) => ({ id: String(d.department_id), name: String(d.department_name) }))), () => {});
   }, []);
 
-  const actions = available(ticket.status);
+  const actions = available(ticket.status).filter((kind) => kind !== "escalate" || ticket.sla.escalation_level < 2);
   // The status can change while a form is open (another officer, or the department).
   const current = open && actions.includes(open) ? open : null;
   const needsSummary = current === "approve_assignment" && ticket.needs_summary;

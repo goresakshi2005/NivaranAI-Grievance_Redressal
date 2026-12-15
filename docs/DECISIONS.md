@@ -191,3 +191,20 @@ Until M8 a citizen who disagrees with a proposed resolution cannot dispute it in
 
 Known limit: for routine complaints the trace shows the AI's redacted text. Phone numbers, emails and the citizen's
 registered name are masked in code, but another person's name is hidden only if the AI redacts it.
+
+## 2026-12-15 (M7)
+
+63. **A ticket escalates at high risk only after 75% of its SLA has passed** (deviation from spec 8.7, new setting
+    `SLA_ESCALATE_MIN_ELAPSED`). With the spec's rule alone, 20 of 30 categories are HIGH the moment a ticket is
+    filed and 29 of 30 at half the SLA, because most past cases overran. The score itself follows the spec and is
+    shown from the start. Set it to 0 for the spec's behaviour.
+64. **Escalation webhooks go only to a department that already has the work**, and never from the scheduler for a
+    sensitive, protected or unclassified ticket (spec 10.2). Those are raised inside the system for officers. An
+    officer may escalate any open ticket themselves.
+65. **The citizen is told about an escalation once**, at level 1. Level 2 alerts D020 as well.
+66. **Hotspots compare places loosely** (decision 50), ignore rejected tickets and C029 cases, and do not raise a level.
+67. **`POST /api/sla/coordination-case` is new.** Spec 8.7 describes the button but no endpoint. The officer's choice
+    of C029 replaces AI classification; the rest of the pipeline is unchanged. Not offered for sensitive categories.
+68. **An SLA run is traced only when it escalates something.** Spec 13 wants every run traced, but a run a minute
+    would bury the useful traces and use up the free Langfuse quota.
+69. **The board also shows work per department** and the categories that most often ran late (brief, capability 5).

@@ -62,3 +62,10 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
 - `agents/trace_view.py`: exactly what each step shows in the public trace.
 - `services/llm.py` records each call as a generation (model, tokens, time); `tools/registry.py` records each tool.
 - Audit rows written during a traced run carry its `trace_id`. `routers/traces.py` is the public list.
+
+## M7 (SLA predictor)
+
+- `services/sla_predictor.py`: risk formula, hotspots and `run_predictor`, started by APScheduler every
+  `SLA_JOB_INTERVAL_SECONDS` (0 = off) and by `POST /api/sla/run`.
+- `tools/registry.py: raise_escalation` re-checks the level under a row lock, so parallel runs escalate once.
+- `routers/sla.py`: board, run, coordination case.

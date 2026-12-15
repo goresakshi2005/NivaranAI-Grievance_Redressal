@@ -19,6 +19,7 @@ _test = _base if _base.database.endswith("_test") else _base.set(database=f"{_ba
 # Before any `app` import: settings are read once at import time, and environment beats .env.
 os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
 os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["SLA_JOB_INTERVAL_SECONDS"] = "0"  # tests run the predictor themselves
 os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""  # tests never send traces
 
 OPERATIONAL_TABLES = (

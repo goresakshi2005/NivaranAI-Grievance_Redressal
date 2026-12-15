@@ -1,6 +1,8 @@
 // Officer endpoints (spec 11.4). Demo auth: one shared token, kept for this browser tab only.
 import { ApiError } from "../shared/api";
 
+export type RiskLabel = "LOW" | "MEDIUM" | "HIGH";
+
 export type Packet = {
   ticket_id: string;
   created_at: string;
@@ -20,7 +22,7 @@ export type Packet = {
   assignee: string | null;
   confidence: number | null;
   summary: string;
-  sla: { days: number | null; due_at: string | null };
+  sla: { days: number | null; due_at: string | null; risk_score: number | null; risk_label: RiskLabel | null; escalation_level: number };
   incident: { id: string; count: number; confirmed: boolean; title: string } | null;
   trace_url: string | null;
   evidence_summary: { summary: string; typical_resolution_days: number | null; cited_case_ids: string[]; confidence: string } | null;
@@ -58,13 +60,46 @@ export type Detail = Packet & {
   audit: AuditRow[];
   retrieved_cases: PastCase[];
   webhooks: { id: number; kind: string; mock_webhook_id: string; response_code: number | null; ts: string }[];
+  escalations: { id: number; kind: string; level: number; reason: string; ts: string }[];
   needs_summary: boolean;
   resolution_text: string | null;
   demo_mode: boolean;
 };
 
+export type Board = {
+  tickets: {
+    ticket_id: string;
+    status: string;
+    category: string | null;
+    department: string | null;
+    taluka: string | null;
+    locality: string | null;
+    due_at: string | null;
+    sla_used: number;
+    overdue: boolean;
+    risk_score: number;
+    risk_label: RiskLabel;
+    escalation_level: number;
+  }[];
+  hotspots: {
+    category_id: string;
+    category: string;
+    taluka: string | null;
+    locality: string;
+    count: number;
+    ticket_ids: string[];
+    newest_ticket_id: string;
+    sensitive: boolean;
+    coordination_case: string | null;
+  }[];
+  departments: { department: string; open: number; high_risk: number; overdue: number; waiting_for_officer: number }[];
+  slowest_categories: { category: string; past_breach_rate: number }[];
+  escalates_at: { risk_score: number; sla_used: number };
+  hotspot_rule: { count: number; days: number };
+};
+
 export type ActionBody = {
-  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority" | "confirm_incident" | "unlink_incident";
+  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority" | "escalate" | "confirm_incident" | "unlink_incident";
   department_id?: string;
   resolution_text?: string;
   note?: string;
@@ -109,5 +144,8 @@ export const review = {
   detail: (auth: string, id: string) => call<Detail>(`review/${encodeURIComponent(id)}`, auth),
   act: (auth: string, id: string, body: ActionBody) =>
     call<{ status: string; warning: string | null }>(`review/${encodeURIComponent(id)}/action`, auth, body),
+  board: (auth: string) => call<Board>("sla/board", auth),
+  runPredictor: (auth: string) => call<{ evaluated: number; escalated: string[]; new_hotspots: number }>("sla/run", auth, {}),
+  coordinationCase: (auth: string, id: string) => call<{ ticket_id: string }>("sla/coordination-case", auth, { ticket_id: id }),
   simulateComplete: (auth: string, id: string) => call<{ status: string }>("admin/simulate/department-complete", auth, { ticket_id: id }),
 };

@@ -1,6 +1,5 @@
 """Tool functions (spec 10.1). Each checks that the actor may act, changes the database, and writes an audit row.
-They run in their own transactions, so one failed step never undoes or hides an earlier one. M7 adds
-`raise_escalation`."""
+They run in their own transactions, so one failed step never undoes or hides an earlier one."""
 from __future__ import annotations
 
 import inspect
@@ -12,7 +11,7 @@ from functools import wraps
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Category, Department, Incident, Ticket, WebhookDelivery
+from app.db.models import Category, Department, Escalation, Incident, Ticket, WebhookDelivery
 from app.db.session import SessionLocal
 from app.i18n.templates import DEFAULT_RESOLUTION, localized
 from app.observability import observe
@@ -23,6 +22,10 @@ from app.services.status import PolicyViolation, ai_lane_problem, set_status
 from app.tools import webhooks
 
 log = logging.getLogger(__name__)
+
+COORDINATION_DEPARTMENT = "D020"  # spec 8.4 and 8.7: District Grievance Coordination Cell
+MAX_LEVEL = 2
+ESCALATABLE = ("SUBMITTED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "REOPENED")  # spec 8.7
 
 
 class ToolError(Exception):
@@ -45,7 +48,7 @@ class Actor:
 def traced(tool: Callable[..., dict]) -> Callable[..., dict]:
     """Records the call in the current trace. Free text (notes, summaries, resolutions) is never an input here."""
     parameters = inspect.signature(tool)
-    shown = {"ticket_id", "department_id", "new_status", "kind", "template_id", "rule_id"}
+    shown = {"ticket_id", "department_id", "new_status", "kind", "template_id", "rule_id", "from_level", "risk_score"}
 
     @wraps(tool)
     def run(*args, **kwargs) -> dict:
@@ -118,42 +121,55 @@ def update_status(ticket_id: str, new_status: str, actor: Actor, note: str, rule
     return {"status": new_status}
 
 
-@traced
-def fire_webhook(ticket_id: str, kind: str, actor: Actor, summary: str | None = None) -> dict:
-    """`summary` replaces the AI summary when an officer wrote one."""
-    with SessionLocal() as db:
-        ticket, category = _ticket(db, ticket_id)
-        _allow(actor, "fire_webhook", ticket, category)
-        if kind != "work_order":  # M7 adds escalation
-            raise ToolError(f"unsupported webhook kind {kind}")
-        department = db.get(Department, ticket.department_id) if ticket.department_id else None
-        if department is None:
-            raise ToolError("the ticket has no department")
-        if not actor.first_time("fire_webhook", ticket_id, kind, department.department_id):
-            return {"skipped": True}
-        payload = webhooks.build_work_order(
-            ticket, category, department, actor.type, mask_pii(summary or ticket.description_redacted),
-            db.get(Incident, ticket.incident_id) if ticket.incident_id else None,
-        )
-        url = webhooks.target_url(department.department_id)
-        delivery = dict(
-            ticket_id=ticket_id, department_id=department.department_id, mock_webhook_id=department.mock_webhook_id,
-            kind=kind, payload=payload, target_url=url,
-        )
-        name = department.department_name
-    code = webhooks.post_json(url, payload)  # no database lock is held during the request
+def _deliver(ticket_id: str, kind: str, department: Department, payload: dict, actor: Actor) -> dict:
+    """Posts the payload and records the delivery. No database lock is held during the request."""
+    url = webhooks.target_url(department.department_id)
+    code = webhooks.post_json(url, payload)
     ok = code is not None and 200 <= code < 300
     with SessionLocal() as db:
-        db.add(WebhookDelivery(**delivery, response_code=code))
+        db.add(WebhookDelivery(
+            ticket_id=ticket_id, department_id=department.department_id, mock_webhook_id=department.mock_webhook_id,
+            kind=kind, payload=payload, target_url=url, response_code=code,
+        ))
         if ok:
             _audit(
-                db, actor, "fire_webhook", ticket_id, "fire_webhook", f"Sent a mock work order to {name}.",
-                {"kind": kind, "mock_webhook_id": delivery["mock_webhook_id"], "response_code": code},
+                db, actor, "fire_webhook", ticket_id, "fire_webhook",
+                f"Sent a mock {kind.replace('_', ' ')} to {department.department_name}.",
+                {"kind": kind, "mock_webhook_id": department.mock_webhook_id, "response_code": code},
             )
         db.commit()
     if not ok:
         raise ToolError(f"the webhook returned {code}" if code else "the webhook endpoint could not be reached")
     return {"response_code": code}
+
+
+@traced
+def fire_webhook(
+    ticket_id: str, kind: str, actor: Actor, summary: str | None = None, department_id: str | None = None,
+    escalation: dict | None = None,
+) -> dict:
+    """`work_order` goes to the ticket's department; `summary` replaces the AI summary when an officer wrote one.
+    `escalation` carries level, risk_score and reason, and may name another department."""
+    with SessionLocal() as db:
+        ticket, category = _ticket(db, ticket_id)
+        _allow(actor, "fire_webhook", ticket, category)
+        department_id = department_id or ticket.department_id
+        department = db.get(Department, department_id) if department_id else None
+        if department is None:
+            raise ToolError("the ticket has no department")
+        if kind == "work_order":
+            payload = webhooks.build_work_order(
+                ticket, category, department, actor.type, mask_pii(summary or ticket.description_redacted),
+                db.get(Incident, ticket.incident_id) if ticket.incident_id else None,
+            )
+        elif kind == "escalation" and escalation:
+            payload = webhooks.build_escalation(ticket, category, department, actor.type, **escalation)
+        else:
+            raise ToolError(f"unsupported webhook kind {kind}")
+        if not actor.first_time("fire_webhook", ticket_id, kind, department_id, (escalation or {}).get("level")):
+            return {"skipped": True}
+        db.expunge(department)
+    return _deliver(ticket_id, kind, department, payload, actor)
 
 
 @traced
@@ -183,6 +199,53 @@ def propose_resolution(ticket_id: str, resolution_text: str, actor: Actor) -> di
             db.commit()
         safely_notify(ticket_id, "RESOLUTION_PROPOSED", actor)
     return {"status": "RESOLVED_PENDING_CONFIRMATION"}
+
+
+def _escalation_target(ticket: Ticket, category: Category | None, actor: Actor) -> bool:
+    """Whether the department may be alerted. An officer decides for themselves; the scheduler alerts only a department
+    that already has the work, and never about a ticket that is or might be sensitive (spec 10.2)."""
+    if actor.type == "HUMAN_OFFICER":
+        return ticket.department_id is not None
+    return bool(ticket.assignee and category and not category.sensitive and not ticket.identity_protected)
+
+
+@traced
+def raise_escalation(
+    ticket_id: str, kind: str, risk_score: float | None, reason: str, actor: Actor, from_level: int | None = None,
+    rule_id: str | None = None,
+) -> dict:
+    """Raises the level by one and alerts the department; level 2 also alerts the coordination cell. With `from_level`
+    it does nothing if someone else already raised it. An escalation is a level, never a status (spec 8.2)."""
+    with SessionLocal() as db:
+        ticket, category = _ticket(db, ticket_id)
+        if ticket.status not in ESCALATABLE:
+            raise PolicyViolation(f"A ticket that is {ticket.status} cannot be escalated.")
+        if from_level is not None and ticket.escalation_level != from_level:
+            return {"skipped": True}
+        if ticket.escalation_level >= MAX_LEVEL:
+            raise PolicyViolation("The ticket is already at the highest escalation level.")
+        level = ticket.escalation_level = ticket.escalation_level + 1
+        reason = mask_pii(reason)
+        db.add(Escalation(ticket_id=ticket_id, kind=kind, risk_score=risk_score, reason=reason, level=level))
+        write_audit(
+            db, actor_type=actor.type, actor_id=actor.id, step="sla" if actor.type == "SCHEDULER" else "tool:raise_escalation",
+            action=f"escalated_level_{level}", ticket_id=ticket_id, affected_record=f"tickets/{ticket_id}", rule_id=rule_id,
+            output={"kind": kind, "level": level, "risk_score": risk_score}, reason=reason,
+        )
+        alert = _escalation_target(ticket, category, actor)
+        targets = [ticket.department_id] if alert else []
+        if level == MAX_LEVEL and category and not category.sensitive and not ticket.identity_protected:
+            targets.append(COORDINATION_DEPARTMENT)
+        db.commit()
+    details = {"level": level, "risk_score": risk_score, "reason": reason}
+    for department_id in dict.fromkeys(targets):
+        try:
+            fire_webhook(ticket_id, "escalation", actor, department_id=department_id, escalation=details)
+        except Exception as exc:  # noqa: BLE001 - the alert inside the system stands even if the webhook fails
+            _record_failure(ticket_id, "fire_webhook", actor, exc)
+    if level == 1:
+        safely_notify(ticket_id, "TICKET_ESCALATED", actor)
+    return {"level": level, "alerted": targets}
 
 
 def _record_failure(ticket_id: str, tool: str, actor: Actor, exc: Exception) -> None:

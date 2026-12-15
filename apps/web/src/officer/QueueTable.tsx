@@ -1,4 +1,4 @@
-import type { Packet } from "./api";
+import type { Packet, RiskLabel } from "./api";
 
 export const PRIORITY: Record<Packet["priority_label"], string> = {
   CRITICAL: "bg-red-700 text-white",
@@ -11,6 +11,17 @@ export function Chip({ children, className = "bg-slate-200 text-slate-800", titl
   return (
     <span title={title} className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${className}`}>
       {children}
+    </span>
+  );
+}
+
+const RISK: Record<RiskLabel, string> = { HIGH: "bg-orange-200 text-orange-950", MEDIUM: "bg-amber-100 text-amber-900", LOW: "bg-slate-200 text-slate-800" };
+
+export function RiskChip({ label: risk, level }: { label: RiskLabel | null; level: number }) {
+  return (
+    <span className="inline-flex gap-1">
+      {risk ? <Chip className={RISK[risk]} title="Estimated from demo history">{risk}</Chip> : "Not checked yet"}
+      {level > 0 && <Chip className="bg-red-700 text-white">Escalated, level {level}</Chip>}
     </span>
   );
 }
@@ -31,7 +42,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-100 text-slate-700">
           <tr>
-            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due", "Trace"].map((h) => (
+            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due", "Delay risk", "Trace"].map((h) => (
               <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>
             ))}
           </tr>
@@ -52,6 +63,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
               <td className="px-3 py-2">{p.incident && p.incident.count > 1 ? <Chip className="bg-sky-100 text-sky-900" title={p.incident.title}>{p.incident.count} tickets</Chip> : "None"}</td>
               <td className="whitespace-nowrap px-3 py-2">{label(p.status)}</td>
               <td className="whitespace-nowrap px-3 py-2">{p.sla.due_at ? new Date(p.sla.due_at).toLocaleDateString("en-IN") : "None"}</td>
+              <td className="whitespace-nowrap px-3 py-2"><RiskChip label={p.sla.risk_label} level={p.sla.escalation_level} /></td>
               <td className="px-3 py-2">{p.trace_url ? <TraceAnchor url={p.trace_url} label={`Trace of ${p.ticket_id}`} /> : "None"}</td>
             </tr>
           ))}

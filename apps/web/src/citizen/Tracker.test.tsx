@@ -28,6 +28,11 @@ describe("citizen tracker", () => {
   });
 });
 
+it("offers escalation only while work is open", () => {
+  for (const s of ["SUBMITTED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS"]) expect(available(s)).toContain("escalate");
+  expect(available("RESOLVED_PENDING_CONFIRMATION")).not.toContain("escalate");
+});
+
 it("offers officers no way to change a finished ticket", () => {
   expect(available("CLOSED")).toEqual(["add_note"]);
   expect(available("REJECTED")).toEqual(["add_note"]);

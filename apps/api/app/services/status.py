@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import Category, StatusHistory, Ticket
@@ -22,6 +22,10 @@ TRANSITIONS: dict[str, set[str]] = {
     "REJECTED": set(),
 }
 CITIZEN_MAY_SET = {"CLOSED", "REOPENED"}  # confirm or dispute a proposed resolution
+
+
+def next_ticket_id(db: Session) -> str:
+    return f"NVR-{db.scalar(text('SELECT nextval(:s)'), {'s': 'ticket_id_seq'}):06d}"
 
 
 class PolicyViolation(Exception):
