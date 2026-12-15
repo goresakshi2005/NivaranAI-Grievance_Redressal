@@ -12,11 +12,16 @@ dependencies = [
     "pydantic-settings==2.16.4",
     "python-multipart==0.0.34",
     "httpx==0.29.0",
-    "sentence-transformers==6.3.0",
+    "onnxruntime==1.32.0",
+    "tokenizers==0.23.3",
+    "huggingface-hub==2.6.0",
+    "numpy==2.5.5",
 ]
 
 [project.optional-dependencies]
 test = ["pytest==9.2.0", "httpx2"]
+# Only for running the API directly on Windows without the Visual C++ runtime installed.
+windows = ["msvc-runtime==14.51.36231"]
 
 [build-system]
 requires = ["setuptools>=68"]

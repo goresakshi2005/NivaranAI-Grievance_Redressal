@@ -10,4 +10,5 @@ dist/
 .DS_Store
 tsconfig.tsbuildinfo
 wheels/*.whl
+wheels/requirements.txt
 models/

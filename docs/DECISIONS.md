@@ -44,9 +44,9 @@ only records choices the spec left open.
 ## 2026-12-09 (M1)
 
 12. **Embedding model cache in `<repo>/models/`** (gitignored), exposed to the container as a bind mount at
-    `/nivaran/models` via the standard `HF_HOME` variable, with `HF_HUB_OFFLINE=1` inside the container.
-    The model is downloaded once on the host (`python -m app.seed.embed_history` or first API start on the
-    host), so the compose stack never downloads at the venue. No spec variable is changed.
+    `/nivaran/models` via the standard `HF_HOME` variable. Cached files are used without any network call;
+    missing files (about 130 MB) are downloaded once, on first start. Start the stack once before going to
+    the venue. No spec variable is changed.
 13. **`category_stats` denominators.** `median_days`, `p80_days`, `breach_rate` use rows with a
     `resolution_date`; `auto_close_rate` uses all rows of the category. p80 is the linear-interpolated
     percentile (numpy default convention). Categories with no resolved rows get no row; the predictor falls
@@ -56,8 +56,23 @@ only records choices the spec left open.
     then returns a 503-style error rather than silently degrading to text search.
 15. **`/api/history?q=` response rows carry a `similarity` field** (1 - cosine distance) so the officer UI
     can show it; other fields are unchanged.
-16. **Test suite runs inside the API container too.** `pytest` and `httpx2` wheels are included in
-    `apps/api/wheels/` so `docker compose exec api python -m pytest` runs the full suite against the compose
-    database and the offline model. Reason: on the Windows dev host, torch 2.15 (CPU) fails to load
-    `torch_cpu.dll` (WinError 126) even with the VC++ runtimes present, so model-dependent tests skip on the
-    host and are verified in the container, which is the deliverable anyway.
+16. **Windows host needs the Visual C++ runtime.** The dev machine has no `msvcp140.dll` or
+    `vcruntime140.dll` in System32, which is why torch, and at first ONNX Runtime, failed with a missing-DLL
+    error. The optional `windows` extra (`pip install -e ".[test,windows]"`) puts the Microsoft-signed DLLs in
+    the venv; nothing is installed system-wide. The full test suite runs on the host.
+
+## 2026-12-15 (M1, approved by the team)
+
+17. **ONNX Runtime instead of sentence-transformers/torch** (deviation from spec 4.2). Same model, 384
+    dimensions, tokenizer, mean pooling and normalisation, using the model's official quantised export
+    `onnx/model_quint8_avx2.onnx` (118 MB). Reason: the torch-based API image was 2.77 GB and the dev machine
+    is short of disk space.
+18. **Texts are embedded one at a time, never batched.** The quantised model scales values per batch, so the
+    same sentence scored 0.994 against itself alone versus in a batch. That would make the 0.85/0.90 dedup
+    thresholds depend on neighbouring texts. 800 rows take about 24 s on a laptop CPU.
+19. **During development only `db` runs in Docker**; the API and web app run on the host. The full
+    `docker compose up --build` is still the deliverable and is re-verified at M10.
+
+20. **Open question for M5: dedup thresholds.** English renderings of the three scenario C complaints score 0.66 to 0.75
+    against each other (0.69 to 0.74 with the full-precision model), below the spec thresholds of 0.85/0.90. Not a
+    quantisation effect. Needs a team decision before M5; thresholds are config values, nothing changed yet.

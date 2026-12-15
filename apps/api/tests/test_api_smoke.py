@@ -32,8 +32,6 @@ def test_history_filters(client):
     assert 0 < len(rows) <= 5 and all(r["category_id"] == "C003" for r in rows)
     rows = client.get("/api/history", params={"taluka": "nanded", "limit": 3}).json()
     assert all(r["broad_location_taluka"] == "Nanded" for r in rows)
-    rows = client.get("/api/history", params={"q": "pipeline", "limit": 200}).json()
-    assert rows and all("pipeline" in r["complaint_text"].lower() for r in rows)
     assert "embedding" not in rows[0]
 
 

@@ -24,7 +24,7 @@ def embed_missing_history(db: Session, batch_size: int = 64) -> int:
     done = 0
     for i in range(0, len(pending), batch_size):
         chunk = pending[i : i + batch_size]
-        vectors = embed_texts([text for _, text in chunk], batch_size=batch_size)
+        vectors = embed_texts([text for _, text in chunk])
         for (gid, _), vec in zip(chunk, vectors):
             db.execute(update(History).where(History.grievance_id == gid).values(embedding=vec))
         db.commit()

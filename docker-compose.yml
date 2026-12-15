@@ -25,8 +25,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://nivaran:nivaran@db:5432/nivaran
       DATA_DIR: /nivaran/data
-      HF_HOME: /nivaran/models            # embedding model cache shared with the host (docs/DECISIONS.md #12)
-      HF_HUB_OFFLINE: "1"                 # never download inside the container; models/ is pre-populated
+      HF_HOME: /nivaran/models            # embedding model cache; downloaded on first start only if empty
     ports:
       - "${API_PORT:-8000}:8000"   # host port; container always 8000
     volumes:
