@@ -89,3 +89,61 @@ def fake_llm(monkeypatch) -> Callable:
         return calls
 
     return install
+
+
+@pytest.fixture(autouse=True)
+def webhook(monkeypatch):
+    """No test sends a real request. Set `webhook.code` to choose the answer (None = unreachable)."""
+    from app.tools import webhooks
+
+    class Fake:
+        code: int | None = 200
+        sent: list[tuple[str, dict]] = []
+
+    fake = Fake()
+    fake.sent = []
+
+    def post(url, payload):
+        fake.sent.append((url, payload))
+        return fake.code
+
+    monkeypatch.setattr(webhooks, "post_json", post)
+    return fake
+
+
+@pytest.fixture
+def file_ticket(client, fake_llm) -> Callable:
+    """Files a complaint through the API with fake AI replies and returns a handle on it."""
+    from app.config import settings
+
+    officer = {"Authorization": f"Bearer {settings.OFFICER_API_TOKEN}"}
+
+    class Filed:
+        def __init__(self, headers, ticket_id, calls):
+            self.headers, self.id, self.calls = headers, ticket_id, calls
+
+        def packet(self) -> dict:
+            return client.get(f"/api/review/{self.id}", headers=officer).json()
+
+        def seen_by_citizen(self) -> dict:
+            return client.get(f"/api/grievances/{self.id}", headers=self.headers).json()
+
+        def act(self, action, **body):
+            return client.post(f"/api/review/{self.id}/action", json={"action": action, **body}, headers=officer)
+
+        def department_completes(self):
+            return client.post("/api/admin/simulate/department-complete", json={"ticket_id": self.id}, headers=officer)
+
+        def confirm(self):
+            return client.post(f"/api/grievances/{self.id}/confirm", headers=self.headers)
+
+    def _file(intake, classification=None, text="complaint", **citizen) -> Filed:
+        calls = fake_llm(*[r for r in (intake, classification) if r is not None])
+        body = {"display_name": "Ramesh", "phone": "9876543210"} | citizen
+        headers = {"X-Citizen-Id": client.post("/api/citizens", json=body).json()["citizen_id"]}
+        session = client.post("/api/intake/sessions", json={}, headers=headers).json()["session_id"]
+        client.post(f"/api/intake/{session}/message", json={"text": text}, headers=headers)
+        ticket_id = client.post(f"/api/intake/{session}/confirm", json={}, headers=headers).json()["ticket_id"]
+        return Filed(headers, ticket_id, calls)
+
+    return _file

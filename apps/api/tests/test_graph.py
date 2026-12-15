@@ -4,12 +4,12 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.agents import graph
 from app.agents.schemas import CategoryAlternative, Classification, IntakeDraft
 from app.config import settings
-from app.db.models import AuditLog, Ticket, WebhookDelivery
+from app.db.models import AuditLog, StatusHistory
 from app.services.llm import LLMUnavailable
 
 OFFICER = {"Authorization": f"Bearer {settings.OFFICER_API_TOKEN}"}
@@ -41,37 +41,23 @@ def category(category_id, confidence=0.93, *alternatives) -> Classification:
     return Classification(category_id=category_id, confidence=confidence, rationale="Matches the subcategory.", alternatives=list(alternatives))
 
 
-@pytest.fixture
-def file_ticket(client, fake_llm):
-    """Files a complaint through the API and returns the officer's view of it."""
-
-    def _file(intake, classification=None, text="complaint"):
-        calls = fake_llm(*[r for r in (intake, classification) if r is not None])
-        headers = {"X-Citizen-Id": client.post("/api/citizens", json={"display_name": "Ramesh", "phone": "9876543210"}).json()["citizen_id"]}
-        session = client.post("/api/intake/sessions", json={}, headers=headers).json()["session_id"]
-        client.post(f"/api/intake/{session}/message", json={"text": text}, headers=headers)
-        ticket_id = client.post(f"/api/intake/{session}/confirm", json={}, headers=headers).json()["ticket_id"]
-        packet = client.get(f"/api/review/{ticket_id}", headers=OFFICER).json()
-        packet["_calls"] = calls
-        return packet
-
-    return _file
-
-
-def test_scenario_b_stays_with_a_human(client, file_ticket, db):
-    p = file_ticket(draft(**CHILD), category("C018", 0.96), text=SCENARIO_B)
+def test_scenario_b_stays_with_a_human(client, file_ticket, webhook):
+    t = file_ticket(draft(**CHILD), category("C018", 0.96), text=SCENARIO_B)
+    p = t.packet()
     assert p["gate_rule_ids"] == ["R1_SENSITIVE", "R2_IDENTITY_HIDING", "R3_AUTO_NOT_ALLOWED", "R5_RISK_SIGNAL"]
     assert p["route"] == "human" and p["status"] == "UNDER_REVIEW" and p["identity_protected"]
     assert p["department"]["id"] == "D018" and p["assignee"] is None
     assert p["priority_label"] == "CRITICAL"
     assert p["citizen"].startswith("protected") and p["original_text"] is None
     for secret in ("Ramesh", "9876543210"):
-        assert secret not in str({k: v for k, v in p.items() if k != "_calls"})
-        assert secret not in p["_calls"][1][1]  # the classifier only sees the redacted text
-    assert db.scalar(select(func.count()).select_from(WebhookDelivery)) == 0
+        assert secret not in str(p)
+        assert secret not in t.calls[1][1]  # the classifier only sees the redacted text
+    assert p["webhooks"] == [] and webhook.sent == []
+    assert [n["template_id"] for n in p["notifications"]] == ["TICKET_RECEIVED_UNDER_REVIEW"]
     assert [(a["step"], a["actor_type"]) for a in p["audit"]] == [
         ("intake", "AI_SYSTEM"), ("citizen:confirm", "CITIZEN"), ("classify", "AI_SYSTEM"),
-        ("policy_gate", "AI_SYSTEM"), ("tool:update_status", "AI_SYSTEM"), ("decide", "AI_SYSTEM"),
+        ("policy_gate", "AI_SYSTEM"), ("tool:update_status", "AI_SYSTEM"), ("tool:notify_citizen", "AI_SYSTEM"),
+        ("decide", "AI_SYSTEM"),
     ]
     assert all(a["reason"] for a in p["audit"])
     queue = client.get("/api/review/queue", headers=OFFICER).json()
@@ -80,49 +66,50 @@ def test_scenario_b_stays_with_a_human(client, file_ticket, db):
 
 
 def test_routine_ticket_goes_to_the_auto_lane(file_ticket):
-    p = file_ticket(draft(), category("C001"))
-    assert p["route"] == "auto" and p["gate_rule_ids"] == ["R_AUTO_OK"] and p["status"] == "SUBMITTED"
+    p = file_ticket(draft(), category("C001")).packet()
+    assert p["route"] == "auto" and p["gate_rule_ids"] == ["R_AUTO_OK"] and p["status"] == "ASSIGNED"
     assert p["department"]["id"] == "D001" and p["confidence"] == 0.93
     assert p["citizen"]["display_name"] == "Ramesh" and p["original_text"]
     assert dt.datetime.fromisoformat(p["sla"]["due_at"]) - dt.datetime.fromisoformat(p["created_at"]) == dt.timedelta(days=5)
 
 
 def test_classifier_prompt_lists_the_whole_master(file_ticket):
-    system, _ = file_ticket(draft(), category("C001"))["_calls"][1]
+    system, _ = file_ticket(draft(), category("C001")).calls[1]
     assert "{categories}" not in system and system.count("\nC0") == 30
     assert "C003 | Water Supply | Pipeline leakage" in system
     assert "sensitive" not in system.split("CATEGORY MASTER")[1].lower()  # policy flags are not the LLM's business
 
 
 def test_ambiguous_category_goes_to_a_human(file_ticket):
-    p = file_ticket(draft(), category("C001", 0.9, CategoryAlternative(category_id="C002", confidence=0.85)))
+    p = file_ticket(draft(), category("C001", 0.9, CategoryAlternative(category_id="C002", confidence=0.85))).packet()
     assert p["confidence"] == 0.75 and p["gate_rule_ids"] == ["R4_LOW_CONFIDENCE"] and p["status"] == "UNDER_REVIEW"
 
 
 @pytest.mark.parametrize("reply", [category(None, 0.2), category("C999", 0.99)])
 def test_no_valid_category(file_ticket, reply):
-    p = file_ticket(draft(), reply)
+    p = file_ticket(draft(), reply).packet()
     assert p["gate_rule_ids"] == ["R0_NO_CATEGORY"] and p["category"] is None and p["department"]["id"] == "D020"
     assert p["status"] == "UNDER_REVIEW" and p["sla"]["due_at"]
     assert p["citizen"].startswith("hidden")
 
 
 def test_classifier_failure(file_ticket):
-    p = file_ticket(draft(), LLMUnavailable("refusal"))
+    p = file_ticket(draft(), LLMUnavailable("refusal")).packet()
     assert p["gate_rule_ids"] == ["R0_NO_CATEGORY", "R7_LLM_UNAVAILABLE"] and p["status"] == "UNDER_REVIEW"
 
 
 def test_intake_failure_keeps_the_ticket_human_even_if_classification_works(file_ticket):
-    p = file_ticket(LLMUnavailable("timeout"), category("C001"), text="रस्त्यावर खड्डा आहे")
+    t = file_ticket(LLMUnavailable("timeout"), category("C001"), text="रस्त्यावर खड्डा आहे")
+    p = t.packet()
     assert p["gate_rule_ids"] == ["R7_LLM_UNAVAILABLE"] and p["category"]["id"] == "C001" and p["route"] == "human"
-    assert "रस्त्यावर" in p["_calls"][1][1]  # nothing redacted exists, so the original text is classified
+    assert "रस्त्यावर" in t.calls[1][1]  # nothing redacted exists, so the original text is classified
     classify = next(a for a in p["audit"] if a["step"] == "classify")
     assert "रस्त्यावर" not in str(classify)
 
 
 def test_injection_and_risk_in_routine_categories(file_ticket):
-    assert file_ticket(draft(injection_suspected=True), category("C009"))["gate_rule_ids"] == ["R8_PROMPT_INJECTION"]
-    assert file_ticket(draft(risk_signals=["threat_to_life"]), category("C001"))["gate_rule_ids"] == ["R5_RISK_SIGNAL"]
+    assert file_ticket(draft(injection_suspected=True), category("C009")).packet()["gate_rule_ids"] == ["R8_PROMPT_INJECTION"]
+    assert file_ticket(draft(risk_signals=["threat_to_life"]), category("C001")).packet()["gate_rule_ids"] == ["R5_RISK_SIGNAL"]
 
 
 @pytest.mark.parametrize("broken", ["classify", "policy_gate"])
@@ -133,7 +120,7 @@ def test_crashing_node_still_reaches_an_officer(file_ticket, monkeypatch, broken
     boom.__name__ = broken
     nodes = [boom if n.__name__ == broken else n for n in (graph.classify, graph.policy_gate, graph.decide_and_act)]
     monkeypatch.setattr(graph, "GRAPH", graph.build_graph(tuple(nodes)))
-    p = file_ticket(draft(), category("C001"))
+    p = file_ticket(draft(), category("C001")).packet()
     assert p["route"] == "human" and p["status"] == "UNDER_REVIEW" and "R7_LLM_UNAVAILABLE" in p["gate_rule_ids"]
     assert "secret" not in str(p["audit"])
 
@@ -146,7 +133,7 @@ def test_total_failure_leaves_the_ticket_visible(client, file_ticket, monkeypatc
         boom.__name__ = name
         nodes.append(boom)
     monkeypatch.setattr(graph, "GRAPH", graph.build_graph(tuple(nodes)))
-    p = file_ticket(draft())
+    p = file_ticket(draft()).packet()
     assert p["status"] == "SUBMITTED" and p["route"] == "human"
     assert p["ticket_id"] in [q["ticket_id"] for q in client.get("/api/review/queue", headers=OFFICER).json()]
 
@@ -167,10 +154,11 @@ def test_queue_order_and_filters(client, file_ticket):
     assert all(q["route"] == "auto" for q in get(route="auto")) and get(route="auto")
     assert {q["department"]["id"] for q in get(department_id="D018")} == {"D018"}
     assert {q["status"] for q in get(status="UNDER_REVIEW")} == {"UNDER_REVIEW"}
-    assert get(status="CLOSED") == []
+    assert all(q["status"] not in ("CLOSED", "REJECTED") for q in get())
 
 
 def test_ai_never_set_a_forbidden_status(db):
     rows = db.scalars(select(AuditLog).where(AuditLog.actor_type == "AI_SYSTEM", AuditLog.action == "update_status"))
-    assert {r.output["to"] for r in rows if not r.ticket_id.startswith("NVR-T")} == {"UNDER_REVIEW"}
-    assert db.scalar(select(func.count()).select_from(Ticket).where(Ticket.status.in_(("CLOSED", "REJECTED")))) == 0
+    assert {r.output["to"] for r in rows if not r.ticket_id.startswith("NVR-T")} <= {"UNDER_REVIEW", "ASSIGNED", "RESOLVED_PENDING_CONFIRMATION"}
+    closed = db.scalars(select(StatusHistory).where(StatusHistory.to_status.in_(("CLOSED", "REJECTED"))))
+    assert all(h.actor_type != "AI_SYSTEM" for h in closed)

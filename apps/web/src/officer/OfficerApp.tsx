@@ -5,7 +5,7 @@ import Queue from "./Queue";
 
 const link = ({ isActive }: { isActive: boolean }) => `border-b-2 px-1 pb-1 ${isActive ? "border-teal-700 font-medium text-teal-800" : "border-transparent text-slate-600"}`;
 
-// M3: read-only queue. M4 to M9 add actions, incidents, SLA board, audit log, traces and the red-team panel.
+// Queue with officer actions. M5 to M9 add incidents, SLA board, audit log, traces and the red-team panel.
 export default function OfficerApp() {
   return (
     <div className="min-h-screen bg-slate-50">

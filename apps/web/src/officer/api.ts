@@ -30,6 +30,18 @@ export type Detail = Packet & {
   original_text: string | null;
   rules: { id: string; meaning: string }[];
   audit: AuditRow[];
+  webhooks: { id: number; kind: string; mock_webhook_id: string; response_code: number | null; ts: string }[];
+  needs_summary: boolean;
+  resolution_text: string | null;
+  demo_mode: boolean;
+};
+
+export type ActionBody = {
+  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority";
+  department_id?: string;
+  resolution_text?: string;
+  note?: string;
+  priority?: string;
 };
 
 const KEY = "nivaran.officer_token";
@@ -51,13 +63,23 @@ export const token = {
   },
 };
 
-async function get<T>(path: string, auth: string): Promise<T> {
-  const res = await fetch(`/api/review/${path}`, { headers: { Authorization: `Bearer ${auth}` } });
-  if (!res.ok) throw new ApiError(res.status, res.statusText);
+async function call<T>(path: string, auth: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw new ApiError(res.status, error?.error?.message ?? res.statusText);
+  }
   return res.json() as Promise<T>;
 }
 
 export const review = {
-  queue: (auth: string, route: string) => get<Packet[]>(`queue${route ? `?route=${route}` : ""}`, auth),
-  detail: (auth: string, id: string) => get<Detail>(encodeURIComponent(id), auth),
+  queue: (auth: string, route: string) => call<Packet[]>(`review/queue${route ? `?route=${route}` : ""}`, auth),
+  detail: (auth: string, id: string) => call<Detail>(`review/${encodeURIComponent(id)}`, auth),
+  act: (auth: string, id: string, body: ActionBody) =>
+    call<{ status: string; warning: string | null }>(`review/${encodeURIComponent(id)}/action`, auth, body),
+  simulateComplete: (auth: string, id: string) => call<{ status: string }>("admin/simulate/department-complete", auth, { ticket_id: id }),
 };

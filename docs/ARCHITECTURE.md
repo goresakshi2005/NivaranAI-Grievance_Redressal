@@ -38,3 +38,12 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
 - `agents/nodes/policy_gate.py`: rules R0 to R8 in plain code, reading flags from `categories`.
 - `services/status.py`: the only code that changes a status after creation; enforces spec 8.2.
 - `routers/review.py`: officer queue and ticket view, behind `OFFICER_API_TOKEN`.
+
+## M4 (tools, auto lane, tracker, officer actions)
+
+- `tools/registry.py`: assign, status, webhook, notify, propose resolution. Each checks the actor, runs in its own
+  transaction and writes an audit row. `run_assignment` is the shared sequence for the auto lane and officers.
+- `tools/webhooks.py`: work-order payload and delivery to the mock receiver or n8n.
+- `services/notifications.py`: static templates in three languages; email and WhatsApp are simulated by default.
+- `routers/grievances.py` (citizen tracker), `routers/webhooks.py` (mock department), `routers/admin.py` (demo
+  only), and actions in `routers/review.py`.

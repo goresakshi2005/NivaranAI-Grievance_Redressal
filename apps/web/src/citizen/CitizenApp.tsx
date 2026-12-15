@@ -3,13 +3,14 @@ import HealthBanner from "../shared/HealthBanner";
 import { LANGUAGES, strings, type Language } from "../shared/i18n";
 import Chat from "./Chat";
 import { storage } from "./storage";
+import Tracker from "./Tracker";
 
-type Ticket = { ticket_id: string; status: string };
-
-// M2: language picker, chat, draft confirmation, ticket number. M4 adds the tracker; M8 voice, why-card, dispute.
+// Language picker, chat with draft confirmation, ticket number and tracker. M8 adds voice, why-card and dispute.
 export default function CitizenApp() {
   const [language, setLanguage] = useState<Language | null>(storage.language);
-  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [view, setView] = useState<"chat" | "tracker">("chat");
+  const [created, setCreated] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
 
   if (!language)
     return (
@@ -33,36 +34,65 @@ export default function CitizenApp() {
     );
 
   const t = strings[language];
+  const tab = (name: typeof view, label: string) => (
+    <button
+      aria-current={view === name ? "page" : undefined}
+      className={`border-b-2 pb-2 ${view === name ? "border-teal-700 font-medium text-teal-800" : "border-transparent text-slate-600"}`}
+      onClick={() => {
+        setView(name);
+        setSelected(null);
+      }}
+    >
+      {label}
+    </button>
+  );
   return (
     <div className="flex min-h-screen flex-col bg-slate-50" lang={language}>
       <HealthBanner citizenText={t.aiOff} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4">
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 py-3">
-          <div>
-            <h1 className="text-xl font-semibold text-teal-800">Nivaran AI</h1>
-            <p className="text-sm text-slate-600">{t.tagline}</p>
+        <header className="border-b border-slate-200 pt-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-semibold text-teal-800">Nivaran AI</h1>
+              <p className="text-sm text-slate-600">{t.tagline}</p>
+            </div>
+            <button className="shrink-0 text-sm text-teal-800 underline" onClick={() => setLanguage(null)}>
+              {t.changeLanguage}
+            </button>
           </div>
-          <button className="shrink-0 text-sm text-teal-800 underline" onClick={() => setLanguage(null)}>
-            {t.changeLanguage}
-          </button>
+          <nav className="mt-3 flex gap-6 text-sm">
+            {tab("chat", t.fileComplaint)}
+            {tab("tracker", t.myComplaints)}
+          </nav>
         </header>
-        {ticket ? (
+        {view === "tracker" && <Tracker {...{ language, t, selected }} onSelect={setSelected} />}
+        {view === "chat" && created && (
           <section className="my-auto space-y-4 py-8 text-center">
             <h2 className="text-xl font-semibold">{t.createdTitle}</h2>
             <p className="text-slate-600">{t.createdNumber}</p>
-            <p data-testid="ticket-id" className="text-4xl font-bold tracking-wide text-teal-800">
-              {ticket.ticket_id}
-            </p>
-            {ticket.status === "SUBMITTED" && (
-              <p className="inline-block rounded-full bg-teal-100 px-3 py-1 text-sm text-teal-900">{t.status_SUBMITTED}</p>
-            )}
+            <p data-testid="ticket-id" className="text-4xl font-bold tracking-wide text-teal-800">{created}</p>
             <p className="text-slate-600">{t.createdNote}</p>
-            <button className="w-full rounded-lg border border-teal-700 px-4 py-3 font-medium text-teal-800" onClick={() => setTicket(null)}>
+            <button
+              data-testid="track"
+              className="w-full rounded-lg bg-teal-700 px-4 py-3 font-medium text-white"
+              onClick={() => {
+                setSelected(created);
+                setView("tracker");
+                setCreated(null);
+              }}
+            >
+              {t.track}
+            </button>
+            <button className="w-full rounded-lg border border-teal-700 px-4 py-3 font-medium text-teal-800" onClick={() => setCreated(null)}>
               {t.newComplaint}
             </button>
           </section>
-        ) : (
-          <Chat language={language} t={t} onCreated={setTicket} />
+        )}
+        {/* Hidden, not removed, while the tracker is open: switching tabs must not lose a half-written complaint. */}
+        {!created && (
+          <div className={view === "chat" ? "flex flex-1 flex-col" : "hidden"}>
+            <Chat language={language} t={t} onCreated={(ticket) => setCreated(ticket.ticket_id)} />
+          </div>
         )}
       </main>
     </div>

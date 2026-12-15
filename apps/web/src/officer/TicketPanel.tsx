@@ -1,21 +1,24 @@
 import { useState } from "react";
+import Actions from "./Actions";
 import type { Detail } from "./api";
 import { Chip, label } from "./QueueTable";
 
-/** Read-only view of one ticket. M4 adds officer actions; M9 the full review packet. */
-export default function TicketPanel({ ticket, onClose }: { ticket: Detail; onClose: () => void }) {
+type Props = { ticket: Detail; auth: string; onClose: () => void; onDone: () => Promise<void> };
+
+/** One ticket with its officer actions. M9 adds the full review packet. */
+export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
   const [showOriginal, setShowOriginal] = useState(false);
   const c = ticket.citizen;
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm" aria-label={ticket.ticket_id}>
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">{ticket.ticket_id}</h2>
+        <h2 className="text-lg font-semibold">{ticket.ticket_id} <span className="text-sm font-normal text-slate-600">{label(ticket.status)}</span></h2>
         <button className="text-teal-800 underline" onClick={onClose}>Close</button>
       </div>
       <div className="mt-3 grid gap-6 md:grid-cols-2">
         <div className="space-y-3">
           <div>
-            <h3 className="font-medium">Summary <span className="font-normal text-slate-500">(AI-generated, may contain mistakes)</span></h3>
+            <h3 className="font-medium">Summary {!ticket.needs_summary && <span className="font-normal text-slate-500">(AI-generated, may contain mistakes)</span>}</h3>
             <p className="mt-1 break-words">{ticket.summary}</p>
           </div>
           {ticket.original_text === null ? (
@@ -27,7 +30,14 @@ export default function TicketPanel({ ticket, onClose }: { ticket: Detail; onClo
             </div>
           )}
           <p>Citizen: {typeof c === "string" ? c : [c.display_name, c.phone, c.email].filter(Boolean).join(", ") || "no contact details given"}</p>
-          <p>Mood: {ticket.sentiment}. Urgency: {ticket.urgency}.</p>
+          <p>{ticket.needs_summary ? "Mood: not assessed." : `Mood: ${ticket.sentiment}.`} Urgency: {ticket.urgency}.</p>
+          <p>{ticket.assignee ? `Assigned to: ${ticket.assignee}` : `Proposed department: ${ticket.department?.name ?? "none"}`}</p>
+          {ticket.webhooks.map((w) => (
+            <p key={w.id}>
+              Mock work order {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
+            </p>
+          ))}
+          {ticket.resolution_text && <p className="break-words">Proposed resolution: {ticket.resolution_text}</p>}
           <div>
             <h3 className="font-medium">Policy rules applied</h3>
             <ul className="mt-1 space-y-2">
@@ -52,6 +62,7 @@ export default function TicketPanel({ ticket, onClose }: { ticket: Detail; onClo
           </ol>
         </div>
       </div>
+      <Actions ticket={ticket} auth={auth} onDone={onDone} />
     </section>
   );
 }

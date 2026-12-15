@@ -27,15 +27,26 @@ class PolicyViolation(Exception):
     """A change the policy forbids. The API returns 409."""
 
 
+def ai_lane_problem(ticket: Ticket, category: Category | None) -> str | None:
+    """Why the AI may not act on this ticket, or None if it may. Used for statuses and for every tool."""
+    # No category means we cannot know that it is not sensitive.
+    if category is None or category.sensitive:
+        return "The AI may only send a sensitive or unclassified ticket to human review."
+    if ticket.route != "auto":
+        return "The AI may only act on tickets in the automatic lane."
+    return None
+
+
+def can_change(from_status: str, to_status: str) -> bool:
+    return to_status in TRANSITIONS.get(from_status, set())
+
+
 def _violation(ticket: Ticket, category: Category | None, new_status: str, actor_type: str) -> str | None:
     if actor_type == "AI_SYSTEM" and new_status != "UNDER_REVIEW":
         if new_status not in ("ASSIGNED", "RESOLVED_PENDING_CONFIRMATION"):
             return f"The AI may never set {new_status}."
-        # No category means we cannot know that it is not sensitive.
-        if category is None or category.sensitive:
-            return "The AI may only send a sensitive or unclassified ticket to human review."
-        if ticket.route != "auto":
-            return "The AI may only act on tickets in the automatic lane."
+        if problem := ai_lane_problem(ticket, category):
+            return problem
         if new_status == "RESOLVED_PENDING_CONFIRMATION" and not category.auto_resolution_allowed:
             return "The category master does not allow automatic resolution."
     if actor_type == "CITIZEN" and (
@@ -44,7 +55,7 @@ def _violation(ticket: Ticket, category: Category | None, new_status: str, actor
         return f"A citizen may not change {ticket.status} to {new_status}."
     if actor_type == "SCHEDULER":
         return "The scheduler may not change a ticket's status."
-    if new_status not in TRANSITIONS.get(ticket.status, set()):
+    if not can_change(ticket.status, new_status):
         return f"{ticket.status} cannot change to {new_status}."
     return None
 

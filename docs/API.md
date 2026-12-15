@@ -37,3 +37,15 @@ Needs the header `Authorization: Bearer <OFFICER_API_TOKEN>`.
 | GET | `/api/review/{ticket_id}` | one ticket with rules, status history and audit log |
 
 A change the policy forbids returns 409 `policy_violation`.
+
+## Tracker, actions and webhooks (M4)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/grievances` | the citizen's own tickets (`X-Citizen-Id`) |
+| GET | `/api/grievances/{ticket_id}` | status history, messages, proposed resolution |
+| POST | `/api/grievances/{ticket_id}/confirm` | citizen confirms the fix: `CLOSED` |
+| POST | `/api/review/{ticket_id}/action` | officer: `approve_assignment`, `override_department`, `resolve`, `reject`, `add_note`, `set_priority` |
+| POST | `/api/webhooks/mock/{department_id}` | mock department receiver |
+| POST | `/api/webhooks/department-callback?sig=` | `{ticket_id, event: acknowledged \| completed, note?}` |
+| POST | `/api/admin/simulate/department-complete` | `{ticket_id}`; officer token and `DEMO_MODE=true` |

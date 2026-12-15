@@ -24,6 +24,28 @@ export type MessageReply = {
 
 export type DraftEdits = Pick<IntakeDraft, "category_guess" | "taluka" | "locality" | "urgency" | "language">;
 
+export type TicketStatus =
+  | "SUBMITTED" | "UNDER_REVIEW" | "ASSIGNED" | "IN_PROGRESS"
+  | "RESOLVED_PENDING_CONFIRMATION" | "CLOSED" | "REOPENED" | "REJECTED";
+
+export type Complaint = {
+  ticket_id: string;
+  status: TicketStatus;
+  created_at: string;
+  description: string;
+};
+
+export type ComplaintDetail = Complaint & {
+  department: string | null;
+  sla_days: number | null;
+  identity_protected: boolean;
+  resolution_text: string | null;
+  resolution_by: string | null;
+  rejection_reason: string | null;
+  status_history: { status: TicketStatus; ts: string; actor_type: string }[];
+  notifications: { channel: string; message: string; ts: string; delivered: boolean }[];
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -67,4 +89,8 @@ export const api = {
     post<MessageReply>(`/api/intake/${sessionId}/message`, { text }, citizenId),
   confirm: (citizenId: string, sessionId: string, draft_edits: DraftEdits) =>
     post<{ ticket_id: string; status: string }>(`/api/intake/${sessionId}/confirm`, { draft_edits }, citizenId),
+  complaints: (citizenId: string) => request<Complaint[]>("/api/grievances", { headers: { "X-Citizen-Id": citizenId } }),
+  complaint: (citizenId: string, id: string) =>
+    request<ComplaintDetail>(`/api/grievances/${id}`, { headers: { "X-Citizen-Id": citizenId } }),
+  confirmResolved: (citizenId: string, id: string) => post<{ status: string }>(`/api/grievances/${id}/confirm`, {}, citizenId),
 };

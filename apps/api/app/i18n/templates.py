@@ -1,5 +1,5 @@
 """Static citizen-facing strings (spec 4.2): the LLM never composes a statement of fact to the citizen.
-M4 adds the notification templates of spec 10.4."""
+Slots are filled from the database only."""
 from __future__ import annotations
 
 INTAKE = {
@@ -23,3 +23,64 @@ INTAKE = {
 
 def intake_text(key: str, language: str) -> str:
     return INTAKE[key].get(language) or INTAKE[key]["en"]
+
+
+# Notification templates (spec 10.4). Slots: {ticket_id}, {department}, {sla_days}, {status}.
+NOTIFICATIONS = {
+    "TICKET_RECEIVED_UNDER_REVIEW": {
+        "en": "Your complaint {ticket_id} has been received. A grievance officer will review it personally.",
+        "hi": "आपकी शिकायत {ticket_id} मिल गई है। एक शिकायत अधिकारी स्वयं इसे देखेंगे।",
+        "mr": "तुमची तक्रार {ticket_id} मिळाली आहे. तक्रार अधिकारी स्वतः ती पाहतील.",
+    },
+    "TICKET_ASSIGNED": {
+        "en": "Your complaint {ticket_id} has been sent to {department}. Expected time: {sla_days} days. "
+              "You can follow the status in the app.",
+        "hi": "आपकी शिकायत {ticket_id} {department} को भेजी गई है। अपेक्षित समय: {sla_days} दिन। "
+              "आप ऐप में स्थिति देख सकते हैं।",
+        "mr": "तुमची तक्रार {ticket_id} {department} कडे पाठवली आहे. अपेक्षित कालावधी {sla_days} दिवस. "
+              "स्थिती अ‍ॅपमध्ये पाहू शकता.",
+    },
+    "TICKET_IN_PROGRESS": {
+        "en": "Work has started on your complaint {ticket_id}.",
+        "hi": "आपकी शिकायत {ticket_id} पर काम शुरू हो गया है।",
+        "mr": "तुमच्या तक्रारीवर ({ticket_id}) काम सुरू झाले आहे.",
+    },
+    "RESOLUTION_PROPOSED": {
+        "en": "Your complaint {ticket_id} is reported as resolved. Please open the app and confirm whether it is fixed.",
+        "hi": "आपकी शिकायत {ticket_id} हल होने की सूचना मिली है। कृपया ऐप खोलकर पुष्टि करें कि समस्या ठीक हुई है या नहीं।",
+        "mr": "तुमची तक्रार {ticket_id} सोडवली असल्याचे कळवले आहे. कृपया अ‍ॅप उघडून समस्या सुटली आहे का याची पुष्टी करा.",
+    },
+    "TICKET_CLOSED": {
+        "en": "Your complaint {ticket_id} is closed. Thank you for confirming.",
+        "hi": "आपकी शिकायत {ticket_id} बंद कर दी गई है। पुष्टि के लिए धन्यवाद।",
+        "mr": "तुमची तक्रार {ticket_id} बंद करण्यात आली आहे. पुष्टी केल्याबद्दल धन्यवाद.",
+    },
+    "TICKET_REOPENED": {
+        "en": "Your complaint {ticket_id} has been reopened and sent to an officer.",
+        "hi": "आपकी शिकायत {ticket_id} फिर से खोली गई है और अधिकारी को भेजी गई है।",
+        "mr": "तुमची तक्रार {ticket_id} पुन्हा उघडली असून अधिकाऱ्यांकडे पाठवली आहे.",
+    },
+    "TICKET_ESCALATED": {
+        "en": "Your complaint {ticket_id} has been escalated to prevent delay.",
+        "hi": "देरी रोकने के लिए आपकी शिकायत {ticket_id} उच्च स्तर पर भेजी गई है।",
+        "mr": "विलंब टाळण्यासाठी तुमची तक्रार {ticket_id} वरिष्ठ स्तरावर पाठवली आहे.",
+    },
+    "DUPLICATE_LINKED": {
+        "en": "Your complaint is linked to a larger issue in your area. It keeps its own number {ticket_id}.",
+        "hi": "आपकी शिकायत आपके इलाके की एक बड़ी समस्या से जुड़ी है। इसका अपना क्रमांक {ticket_id} बना रहेगा।",
+        "mr": "तुमची तक्रार तुमच्या परिसरातील मोठ्या समस्येशी जोडली आहे. तिचा स्वतःचा क्रमांक {ticket_id} कायम राहील.",
+    },
+}
+
+# Used instead of the department name when the citizen's identity is protected: the name itself can reveal the topic.
+NEUTRAL_DEPARTMENT = {"en": "the responsible department", "hi": "संबंधित विभाग", "mr": "संबंधित विभाग"}
+
+DEFAULT_RESOLUTION = {
+    "en": "Work reported as complete by: {department}.",
+    "hi": "काम पूरा होने की सूचना देने वाला विभाग: {department}।",
+    "mr": "काम पूर्ण झाल्याचे कळवणारा विभाग: {department}.",
+}
+
+
+def localized(table: dict[str, str], language: str, **slots: object) -> str:
+    return (table.get(language) or table["en"]).format(**slots)

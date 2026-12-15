@@ -126,3 +126,24 @@ model's thinking counts towards it. A cut-off answer is treated as R7, so nothin
 
 **Open question: scenario A priority.** Spec 16 expects HIGH, but the formula in spec 8.5 gives a high-urgency,
 street-wide C001 pothole 10*3 + 4*3 + 3*1 = 45, which is the CRITICAL cut-off. The code follows the formula.
+
+## 2026-12-15 (M4)
+
+39. **The department callback is signed.** Spec 11.5 leaves it open, so anyone could report a ticket as done. The
+    work order's `callback_url` carries `?sig=` (HMAC of the ticket id, keyed with `OFFICER_API_TOKEN`).
+40. **Department events are logged as `HUMAN_OFFICER` / `department:<id>`.** The audit table allows four actor
+    types and department staff are people.
+41. **"Completed" proposes a resolution automatically only in the auto lane.** Otherwise an officer must propose it.
+42. **If an assignment step fails, the ticket returns to `UNDER_REVIEW`** and an officer can approve again. The
+    citizen is told "sent to the department" only after the work order was delivered.
+43. **Protected and unclassified tickets are notified in the app only.** For protected tickets the department is
+    called "the responsible department", because its name can reveal the topic.
+44. **An officer must write the work-order summary when the AI could not** (decision 21); it is masked too.
+45. **Changing the department returns the ticket to review** and needs a fresh approval and work order.
+46. **A rejection reason is shown to the citizen.** Spec 10.4 has no rejection template, so it appears in the
+    tracker and not as a notification.
+47. **`PUBLIC_API_BASE_URL` must match the port when the API runs on the host**, or work orders go to whatever
+    uses port 8000. The default is right inside Docker.
+48. **The optional `DEMO_AUTO_COMPLETE_SECONDS` (spec 9.5) is not built**; the demo button covers it.
+
+Until M8 a citizen who disagrees with a proposed resolution cannot dispute it in the app.
