@@ -171,3 +171,23 @@ Until M8 a citizen who disagrees with a proposed resolution cannot dispute it in
     durations outside the retrieved cases' range are removed.
 54. **If the evidence summary fails, a routine ticket goes to an officer with R7** (spec 4.3: any LLM failure).
 55. **A priority set by an officer is not changed** when the incident grows.
+
+## 2026-12-15 (M6)
+
+56. **Nothing is captured automatically.** Spec 9.2 suggests `@observe()`, which records every argument and full
+    exception messages. Traces are public, so `app/observability.py` sends only what `agents/trace_view.py` lists.
+57. **Sensitive and unclassified complaints have no text in their trace**: no description, locality, rationale or
+    evidence summary, only the rules, scores, case ids and actions. Spec 13 allows redacted text, but for a child
+    abuse report even that could identify someone. The intake step never shows text, because nobody knows the
+    category yet.
+58. **Chat and ticket run share one trace.** Its id is derived from the intake session, so the trace shows
+    intake, classify, gate, evidence, dedup and tools together. `session_id` (the ticket) is on the run.
+59. **Work-order payloads are not in the trace**, because they hold the signed callback link (decision 39).
+60. **Officer actions and department callbacks are not traced** (spec 13: one trace per graph run). They are in
+    the audit log.
+61. **`GET /api/traces` and `/officer/traces` need no login.** They are the submitted observability link and show
+    ticket number, route, main rule and time only.
+62. **Spans of other libraries are dropped.** The Anthropic SDK emits its own; they never leave the app.
+
+Known limit: for routine complaints the trace shows the AI's redacted text. Phone numbers, emails and the citizen's
+registered name are masked in code, but another person's name is hidden only if the AI redacts it.

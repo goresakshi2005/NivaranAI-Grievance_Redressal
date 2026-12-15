@@ -15,6 +15,10 @@ export function Chip({ children, className = "bg-slate-200 text-slate-800", titl
   );
 }
 
+export function TraceAnchor({ url, label: name }: { url: string; label: string }) {
+  return <a className="text-teal-800 underline" href={url} target="_blank" rel="noreferrer" aria-label={name}>Open</a>;
+}
+
 export const label = (code: string) => code.toLowerCase().replaceAll("_", " ");
 
 type Props = { tickets: Packet[]; selected: string | null; onSelect: (id: string) => void };
@@ -27,7 +31,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-100 text-slate-700">
           <tr>
-            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due"].map((h) => (
+            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due", "Trace"].map((h) => (
               <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>
             ))}
           </tr>
@@ -48,6 +52,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
               <td className="px-3 py-2">{p.incident && p.incident.count > 1 ? <Chip className="bg-sky-100 text-sky-900" title={p.incident.title}>{p.incident.count} tickets</Chip> : "None"}</td>
               <td className="whitespace-nowrap px-3 py-2">{label(p.status)}</td>
               <td className="whitespace-nowrap px-3 py-2">{p.sla.due_at ? new Date(p.sla.due_at).toLocaleDateString("en-IN") : "None"}</td>
+              <td className="px-3 py-2">{p.trace_url ? <TraceAnchor url={p.trace_url} label={`Trace of ${p.ticket_id}`} /> : "None"}</td>
             </tr>
           ))}
         </tbody>

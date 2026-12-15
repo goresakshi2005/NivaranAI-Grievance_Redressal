@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import observability
 from app.config import settings
 from app.db.models import Category, CategoryStats, Department, History
 from app.db.session import db_ping, get_db
@@ -65,8 +66,8 @@ def list_category_stats(db: Session = Depends(get_db)) -> list[dict]:
 
 @router.get("/meta/health")
 def health() -> dict:
-    """Readiness flags: ok | disabled | error. LLM/STT/Langfuse are wired in M2/M6/M8;
-    until then they report 'disabled' when unconfigured and 'ok' when keys are present."""
+    """Readiness flags: ok | disabled | error. `llm` and `stt` only show that a key
+    is set; `langfuse` shows whether its server accepted the keys."""
     db_ok = db_ping()
     llm = "ok" if settings.ANTHROPIC_API_KEY else "disabled"
     if settings.STT_PROVIDER == "disabled":
@@ -75,11 +76,10 @@ def health() -> dict:
         stt = "ok" if settings.SARVAM_API_KEY else "disabled"
     else:
         stt = "ok"
-    langfuse = "ok" if (settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY) else "disabled"
     return {
         "status": "ok" if db_ok else "degraded",
         "db": "ok" if db_ok else "error",
         "llm": llm,
         "stt": stt,
-        "langfuse": langfuse,
+        "langfuse": observability.health(),
     }

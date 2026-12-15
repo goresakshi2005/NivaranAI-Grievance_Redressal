@@ -16,6 +16,7 @@ from app.agents.schemas import IntakeDraft, Language, StoredDraft, Urgency
 from app.config import settings
 from app.db.models import AuditLog, Citizen, History, IntakeSession, StatusHistory, Ticket
 from app.db.session import get_db
+from app.observability import trace, trace_id_for
 from app.services.audit import write_audit
 from app.services.duplicates import find_candidates
 from app.services.embeddings import embed_text
@@ -139,9 +140,9 @@ def post_message(
         raise HTTPException(409, "this complaint is already submitted")
 
     turns = [*row.turns, _turn("citizen", body.text)]
-    result = intake_normalise(
-        turns, _talukas(db), row.language, (citizen.display_name,), known_localities(db)
-    )
+    with trace(str(session_id), "intake", input={"message_number": sum(t["role"] == "citizen" for t in turns)}) as span:
+        result = intake_normalise(turns, _talukas(db), row.language, (citizen.display_name,), known_localities(db))
+        span.update(output={"needs_clarification": result.draft.needs_clarification, "error": result.error})
     draft = result.draft
     reply = draft.clarifying_question if draft.needs_clarification else draft.confirmation_summary
     row.turns = [*turns, _turn("assistant", reply)]
@@ -159,7 +160,8 @@ def post_message(
     write_audit(
         db, actor_type="AI_SYSTEM", actor_id="intake_agent", step="intake",
         model=result.model or settings.LLM_MODEL, input_summary=draft.description_redacted,
-        output=draft.model_dump(include=AUDIT_FIELDS), affected_record=f"intake_sessions/{session_id}", **outcome,
+        output=draft.model_dump(include=AUDIT_FIELDS), affected_record=f"intake_sessions/{session_id}",
+        trace_id=trace_id_for(str(session_id)), **outcome,
     )
     db.commit()
     return {
@@ -237,5 +239,5 @@ def confirm(
     draft.ticket_id = ticket_id
     row.draft = draft.model_dump()
     db.commit()
-    background.add_task(run_ticket, ticket_id)
+    background.add_task(run_ticket, ticket_id, str(session_id))
     return {"ticket_id": ticket_id, "status": "SUBMITTED"}

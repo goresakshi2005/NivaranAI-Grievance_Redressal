@@ -3,8 +3,11 @@ They run in their own transactions, so one failed step never undoes or hides an 
 `raise_escalation`."""
 from __future__ import annotations
 
+import inspect
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import wraps
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Category, Department, Incident, Ticket, WebhookDelivery
 from app.db.session import SessionLocal
 from app.i18n.templates import DEFAULT_RESOLUTION, localized
+from app.observability import observe
 from app.services.audit import write_audit
 from app.services.identity import mask_pii
 from app.services.notifications import add_notifications, department_for_citizen
@@ -36,6 +40,22 @@ class Actor:
             return False
         self.done.add(key)
         return True
+
+
+def traced(tool: Callable[..., dict]) -> Callable[..., dict]:
+    """Records the call in the current trace. Free text (notes, summaries, resolutions) is never an input here."""
+    parameters = inspect.signature(tool)
+    shown = {"ticket_id", "department_id", "new_status", "kind", "template_id", "rule_id"}
+
+    @wraps(tool)
+    def run(*args, **kwargs) -> dict:
+        given = {k: v for k, v in parameters.bind(*args, **kwargs).arguments.items() if k in shown}
+        with observe(f"tool:{tool.__name__}", "tool", input=given) as span:
+            result = tool(*args, **kwargs)
+            span.update(output=result)
+            return result
+
+    return run
 
 
 def _audit(db: Session, actor: Actor, tool: str, ticket_id: str, action: str, reason: str, output: dict | None = None) -> None:
@@ -68,6 +88,7 @@ def default_assignee(db: Session, department: Department) -> str:
     return known or f"{department.department_name} - Duty Officer (Demo)"
 
 
+@traced
 def assign_department(ticket_id: str, department_id: str, assignee: str | None, actor: Actor) -> dict:
     with SessionLocal() as db:
         ticket, category = _ticket(db, ticket_id)
@@ -86,6 +107,7 @@ def assign_department(ticket_id: str, department_id: str, assignee: str | None, 
         return {"department_id": department_id, "assignee": assignee}
 
 
+@traced
 def update_status(ticket_id: str, new_status: str, actor: Actor, note: str, rule_id: str | None = None) -> dict:
     if actor.first_time("update_status", ticket_id, new_status):
         with SessionLocal() as db:
@@ -96,6 +118,7 @@ def update_status(ticket_id: str, new_status: str, actor: Actor, note: str, rule
     return {"status": new_status}
 
 
+@traced
 def fire_webhook(ticket_id: str, kind: str, actor: Actor, summary: str | None = None) -> dict:
     """`summary` replaces the AI summary when an officer wrote one."""
     with SessionLocal() as db:
@@ -133,6 +156,7 @@ def fire_webhook(ticket_id: str, kind: str, actor: Actor, summary: str | None = 
     return {"response_code": code}
 
 
+@traced
 def notify_citizen(ticket_id: str, template_id: str, actor: Actor) -> dict:
     if not actor.first_time("notify_citizen", ticket_id, template_id):
         return {"skipped": True}
@@ -146,6 +170,7 @@ def notify_citizen(ticket_id: str, template_id: str, actor: Actor) -> dict:
     return {"channels": channels}
 
 
+@traced
 def propose_resolution(ticket_id: str, resolution_text: str, actor: Actor) -> dict:
     """The citizen must still confirm. set_status refuses the AI unless spec 8.2 rule 3 allows it."""
     if actor.first_time("propose_resolution", ticket_id):

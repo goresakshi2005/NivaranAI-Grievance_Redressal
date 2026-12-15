@@ -13,6 +13,7 @@ class GraphState(TypedDict, total=False):
     classification_confidence: float | None
     classification_rationale: str
     alternatives: list[dict]
+    text_public: bool  # may the public trace show the redacted text? Only for a known, non-sensitive category
     # policy
     route: Literal["auto", "human"]
     gate_rule_ids: list[str]

@@ -22,6 +22,7 @@ export type Packet = {
   summary: string;
   sla: { days: number | null; due_at: string | null };
   incident: { id: string; count: number; confirmed: boolean; title: string } | null;
+  trace_url: string | null;
   evidence_summary: { summary: string; typical_resolution_days: number | null; cited_case_ids: string[]; confidence: string } | null;
 };
 

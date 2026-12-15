@@ -8,9 +8,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app import observability
 from app.config import settings
 from app.db.session import SessionLocal, apply_schema
-from app.routers import admin, grievances, incidents, intake, meta, review, webhooks
+from app.routers import admin, grievances, incidents, intake, meta, review, traces, webhooks
 from app.seed.embed_history import embed_missing_history, history_embedding_count
 from app.seed.load_csvs import load_all
 from app.services.status import PolicyViolation
@@ -21,6 +22,7 @@ log = logging.getLogger("nivaran")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    observability.init()
     apply_schema()
     with SessionLocal() as db:
         counts = load_all(db, settings.DATA_DIR)  # raises CSVSchemaError -> process exits
@@ -31,6 +33,7 @@ async def lifespan(app: FastAPI):
             log.error("history embedding skipped: %s", exc)
     log.info("startup complete; data loaded from %s: %s", settings.DATA_DIR, counts)
     yield
+    observability.shutdown()
 
 
 app = FastAPI(
@@ -46,6 +49,7 @@ app.include_router(grievances.router)
 app.include_router(webhooks.router)
 app.include_router(admin.router)
 app.include_router(incidents.router)
+app.include_router(traces.router)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:

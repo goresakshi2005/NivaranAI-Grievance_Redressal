@@ -48,6 +48,8 @@ export type ComplaintDetail = Complaint & {
   notifications: { channel: string; message: string; ts: string; delivered: boolean }[];
 };
 
+export type TraceLink = { ticket_id: string; trace_url: string; route: "auto" | "human"; primary_rule: string; created_at: string };
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -84,6 +86,7 @@ export const api = {
   health: () => request<Health>("/api/meta/health"),
   categories: () => request<Record<string, unknown>[]>("/api/categories"),
   departments: () => request<Record<string, unknown>[]>("/api/departments"),
+  traces: () => request<TraceLink[]>("/api/traces"),
   createCitizen: (preferred_language: Language) => post<{ citizen_id: string }>("/api/citizens", { preferred_language }),
   createSession: (citizenId: string, language: Language) =>
     post<{ session_id: string; talukas: string[] }>("/api/intake/sessions", { language }, citizenId),

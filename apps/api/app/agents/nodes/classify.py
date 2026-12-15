@@ -12,6 +12,7 @@ from app.agents.state import GraphState
 from app.config import settings
 from app.db.models import Category
 from app.db.session import SessionLocal
+from app.observability import WITHHELD
 from app.services.audit import write_audit
 from app.services.llm import LLMUnavailable, call_structured
 
@@ -64,8 +65,18 @@ def classify(state: GraphState) -> GraphState:
         rows = db.scalars(select(Category).order_by(Category.category_id)).all()
         master = "\n".join(f"{c.category_id} | {c.category} | {c.subcategory}" for c in rows)
         known_ids = {c.category_id for c in rows}
+        routine = {c.category_id for c in rows if not (c.sensitive or c.identity_hiding)}
+
+    def trace_view(raw: Classification) -> dict:
+        shown = redacted and raw.category_id in routine
+        fields = raw.model_dump() if shown else raw.model_dump(exclude={"rationale"})
+        return {"input": user if shown else WITHHELD, "output": fields}
+
     try:
-        answer = call_structured(_template().replace("{categories}", master), user, Classification, max_tokens=MAX_TOKENS)
+        answer = call_structured(
+            _template().replace("{categories}", master), user, Classification, max_tokens=MAX_TOKENS,
+            name="classify_agent", trace_view=trace_view,
+        )
     except LLMUnavailable as exc:
         with SessionLocal() as db:
             write_audit(
@@ -96,4 +107,5 @@ def classify(state: GraphState) -> GraphState:
         "classification_confidence": result.confidence if result.category_id else None,
         "classification_rationale": rationale,
         "alternatives": [a.model_dump() for a in result.alternatives],
+        "text_public": redacted and result.category_id in routine,
     }

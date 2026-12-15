@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog
+from app.observability import current_trace_id
 from app.services.identity import mask_pii
 
 
@@ -30,7 +31,7 @@ def write_audit(
         actor_type=actor_type, actor_id=actor_id, step=step, action=action, reason=mask_pii(reason),
         ticket_id=ticket_id, model=model, input_summary=_mask(input_summary), output=_mask(output),
         confidence=confidence, rule_id=rule_id, retrieved_case_ids=retrieved_case_ids,
-        affected_record=affected_record, trace_id=trace_id,
+        affected_record=affected_record, trace_id=trace_id or current_trace_id(),
     )
     db.add(row)
     return row

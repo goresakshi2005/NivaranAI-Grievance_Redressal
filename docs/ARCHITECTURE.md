@@ -55,3 +55,10 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
 - `services/duplicates.py`: candidate search by category, place, 72-hour window and similarity; shared by the dedup
   node and the citizen's "similar complaints" note. `services/places.py` compares place names.
 - `services/incidents.py`: links, counts, priority and incident status. `routers/incidents.py` lists them.
+
+## M6 (observability)
+
+- `app/observability.py`: Langfuse client, guarded so that tracing can never break a ticket; a no-op without keys.
+- `agents/trace_view.py`: exactly what each step shows in the public trace.
+- `services/llm.py` records each call as a generation (model, tokens, time); `tools/registry.py` records each tool.
+- Audit rows written during a traced run carry its `trace_id`. `routers/traces.py` is the public list.

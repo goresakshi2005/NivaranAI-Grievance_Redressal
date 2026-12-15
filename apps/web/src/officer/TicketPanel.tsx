@@ -2,7 +2,7 @@ import { useState } from "react";
 import Actions from "./Actions";
 import type { Detail } from "./api";
 import Evidence from "./Evidence";
-import { Chip, label } from "./QueueTable";
+import { Chip, label, TraceAnchor } from "./QueueTable";
 
 type Props = { ticket: Detail; auth: string; onClose: () => void; onDone: () => Promise<void> };
 
@@ -38,6 +38,7 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
               Mock work order {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
             </p>
           ))}
+          {ticket.trace_url && <p>Public decision trace: <TraceAnchor url={ticket.trace_url} label={`Trace of ${ticket.ticket_id}`} /></p>}
           {ticket.resolution_text && <p className="break-words">Proposed resolution: {ticket.resolution_text}</p>}
           <div>
             <h3 className="font-medium">Policy rules applied</h3>

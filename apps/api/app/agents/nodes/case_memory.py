@@ -85,7 +85,11 @@ def case_memory(state: GraphState) -> GraphState:
         reason = f"Found {len(cases)} similar past cases. The AI was not available to summarise them."
     else:
         try:
-            answer = call_structured(_prompt(), _user_content(redacted, cases), EvidenceSummary, max_tokens=MAX_TOKENS)
+            user = _user_content(redacted, cases)
+            answer = call_structured(
+                _prompt(), user, EvidenceSummary, max_tokens=MAX_TOKENS, name="case_memory_agent",
+                trace_view=lambda raw: {"input": user, "output": raw.model_dump()} if state.get("text_public") else {},
+            )
             summary, model = validate_evidence(answer.output, cases), answer.model
             reason = f"Found {len(cases)} similar past cases and summarised them as evidence for the officer."
         except LLMUnavailable as exc:

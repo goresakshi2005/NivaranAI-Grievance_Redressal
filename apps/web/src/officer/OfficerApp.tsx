@@ -3,10 +3,11 @@ import HealthBanner from "../shared/HealthBanner";
 import Categories from "./Categories";
 import Incidents from "./Incidents";
 import Queue from "./Queue";
+import Traces from "./Traces";
 
 const link = ({ isActive }: { isActive: boolean }) => `border-b-2 px-1 pb-1 ${isActive ? "border-teal-700 font-medium text-teal-800" : "border-transparent text-slate-600"}`;
 
-// Queue with officer actions and incidents. M6 to M9 add SLA board, audit log, traces and the red-team panel.
+// Queue with officer actions, incidents and public traces. M7 to M9 add the SLA board, audit log and red-team panel.
 export default function OfficerApp() {
   return (
     <div className="min-h-screen bg-slate-50">
@@ -16,11 +17,13 @@ export default function OfficerApp() {
         <nav className="my-4 flex gap-5">
           <NavLink to="/officer" end className={link}>Review queue</NavLink>
           <NavLink to="/officer/incidents" className={link}>Incidents</NavLink>
+          <NavLink to="/officer/traces" className={link}>Traces</NavLink>
           <NavLink to="/officer/categories" className={link}>Category policy</NavLink>
         </nav>
         <Routes>
           <Route index element={<Queue />} />
           <Route path="incidents" element={<Incidents />} />
+          <Route path="traces" element={<Traces />} />
           <Route path="categories" element={<Categories />} />
         </Routes>
       </main>

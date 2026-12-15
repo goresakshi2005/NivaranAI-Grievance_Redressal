@@ -62,6 +62,12 @@ def _fallback_draft(turns: list[dict], language: str | None) -> StoredDraft:
     )
 
 
+def _trace_view(draft: IntakeDraft) -> dict:
+    """No text and no place: at this point nobody knows yet whether the complaint is sensitive."""
+    shown = {"language", "taluka", "urgency", "affected_scope", "sentiment", "risk_signals", "injection_suspected", "missing_fields"}
+    return {"output": draft.model_dump(include=shown)}
+
+
 def intake_normalise(
     turns: list[dict], talukas: list[str], language: str | None = None, known_names: tuple[str | None, ...] = (),
     localities: dict[str, str] | None = None,
@@ -69,7 +75,9 @@ def intake_normalise(
     """`turns` ends with the citizen's current message."""
     system = _template().replace("{talukas}", ", ".join(talukas))
     try:
-        result = call_structured(system, _user_content(turns), IntakeDraft, max_tokens=MAX_TOKENS)
+        result = call_structured(
+            system, _user_content(turns), IntakeDraft, max_tokens=MAX_TOKENS, name="intake_agent", trace_view=_trace_view
+        )
     except LLMUnavailable as exc:
         return IntakeResult(_fallback_draft(turns, language), model=None, error=exc.code)
 

@@ -57,3 +57,11 @@ A change the policy forbids returns 409 `policy_violation`.
 | GET | `/api/intake/{session_id}/similar` | open complaints like the draft (never sensitive ones) |
 | GET | `/api/incidents?status=OPEN\|RESOLVED` | incidents with each ticket's own status (officer token) |
 | POST | `/api/review/{ticket_id}/action` | adds `confirm_incident` and `unlink_incident` |
+
+## Traces (M6)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/traces` | public list: `{ticket_id, trace_url, route, primary_rule, created_at}` |
+
+`/api/meta/health` now reports `langfuse` as `ok` only if the server accepted the keys.

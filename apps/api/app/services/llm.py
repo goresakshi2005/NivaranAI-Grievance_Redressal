@@ -3,14 +3,16 @@ the human lane with rule R7_LLM_UNAVAILABLE. Nothing here ever fails open."""
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 import anthropic
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.observability import WITHHELD, Observation, observe
 
 log = logging.getLogger(__name__)
 
@@ -43,8 +45,37 @@ def get_client() -> anthropic.Anthropic:
 
 
 def call_structured(
-    system: str, user: str, schema: type[T], *, effort: str | None = None, max_tokens: int = 2048
+    system: str, user: str, schema: type[T], *, effort: str | None = None, max_tokens: int = 2048,
+    name: str = "llm", trace_view: Callable[[T], dict[str, Any]] | None = None,
 ) -> LLMResult[T]:
+    """`trace_view` turns a validated answer into the `input` and `output` that the public trace may show. Without it,
+    or when the call fails, the text is withheld."""
+    effort = effort or settings.LLM_EFFORT_DEFAULT
+    with observe(
+        name, "generation", model=settings.LLM_MODEL, input=WITHHELD,
+        model_parameters={"max_tokens": max_tokens, "effort": effort},
+    ) as generation:
+        try:
+            result = _call(system, user, schema, effort, max_tokens, generation)
+        except LLMUnavailable as exc:
+            generation.failed(exc.code)
+            raise
+        generation.update(model=result.model, output=WITHHELD)
+        if trace_view:
+            generation.update(**trace_view(result.output))
+        return result
+
+
+def _record_usage(generation: Observation, usage: Any) -> None:
+    counts = {
+        "input": usage.input_tokens, "output": usage.output_tokens,
+        "cache_read_input_tokens": usage.cache_read_input_tokens,
+        "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+    }
+    generation.update(usage_details={k: v for k, v in counts.items() if v})
+
+
+def _call(system: str, user: str, schema: type[T], effort: str, max_tokens: int, generation: Observation) -> LLMResult[T]:
     if not settings.ANTHROPIC_API_KEY:
         raise LLMUnavailable("no_api_key")
     try:
@@ -54,7 +85,7 @@ def call_structured(
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": user}],
             output_format=schema,
-            output_config={"effort": effort or settings.LLM_EFFORT_DEFAULT},
+            output_config={"effort": effort},
             betas=[FALLBACK_BETA],
             fallbacks="default",
         )
@@ -71,6 +102,7 @@ def call_structured(
         log.warning("LLM call failed: %s", type(exc).__name__)
         raise LLMUnavailable("unexpected_error") from exc
 
+    _record_usage(generation, resp.usage)
     if resp.stop_reason == "refusal":
         raise LLMUnavailable("refusal")
     if resp.stop_reason == "max_tokens":

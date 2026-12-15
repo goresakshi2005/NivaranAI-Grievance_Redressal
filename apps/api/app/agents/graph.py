@@ -14,8 +14,11 @@ from app.agents.nodes.decide_and_act import decide_and_act
 from app.agents.nodes.dedup import dedup
 from app.agents.nodes.policy_gate import policy_gate
 from app.agents.state import GraphState
+from app.agents.trace_view import NODE_TYPES, node_input, node_output
 from app.db.models import Ticket
 from app.db.session import SessionLocal
+from app.observability import flush, label_trace, observe, trace, trace_id_for, trace_url
+from app.services.incidents import display_id
 
 log = logging.getLogger(__name__)
 
@@ -27,8 +30,16 @@ def guarded(node: Node) -> Node:
 
     @wraps(node)
     def run(state: GraphState) -> GraphState:
+        name = node.__name__
         try:
-            return node(state)
+            with observe(name, NODE_TYPES.get(name, "span")) as span:
+                # Filled in safely: a mistake in the trace view must not fail the step.
+                span.update_from(input=lambda: node_input(name, state))
+                result = node(state)
+                span.update_from(output=lambda: node_output(name, {**state, **result}))
+                if len(result.get("errors", [])) > len(state.get("errors", [])):
+                    span.failed(result["errors"][-1])
+                return result
         except Exception as exc:  # noqa: BLE001
             # Type only: the message may quote the complaint.
             log.error("node %s failed for %s: %s", node.__name__, state.get("ticket_id"), type(exc).__name__)
@@ -51,11 +62,36 @@ def build_graph(nodes: tuple[Node, ...] = (classify, policy_gate, case_memory, d
 GRAPH = build_graph()
 
 
-def run_ticket(ticket_id: str) -> GraphState:
+def run_ticket(ticket_id: str, trace_seed: str | None = None) -> GraphState:
     """Background task started when the citizen confirms. A new ticket is already `human` / SUBMITTED, so even a
-    crash here leaves it visible in the officer queue."""
+    crash here leaves it visible in the officer queue. `trace_seed` is the intake session, so that the chat and this
+    run share one trace."""
+    seed = trace_seed or ticket_id
     with SessionLocal() as db:
-        draft = db.get(Ticket, ticket_id).draft
-    state = GRAPH.invoke({"ticket_id": ticket_id, "entry": "new", "draft": draft, "errors": []})
-    log.info("ticket %s: route=%s rules=%s errors=%s", ticket_id, state.get("route"), state.get("gate_rule_ids"), state["errors"])
+        ticket = db.get(Ticket, ticket_id)
+        draft, language = ticket.draft, ticket.language
+    with trace(seed, "ticket-run", session_id=ticket_id, input={"ticket_id": ticket_id, "language": language}) as root:
+        if trace_id := trace_id_for(seed):
+            url = trace_url(trace_id)
+            with SessionLocal() as db:  # stored first, so the work order can already carry the link
+                ticket = db.get(Ticket, ticket_id)
+                ticket.langfuse_trace_id, ticket.langfuse_trace_url = trace_id, url
+                db.commit()
+        state = GRAPH.invoke({"ticket_id": ticket_id, "entry": "new", "draft": draft, "errors": []})
+        with SessionLocal() as db:
+            ticket = db.get(Ticket, ticket_id)
+            rules, incident = ticket.gate_rule_ids, ticket.incident_id
+            root.update(output={
+                "status": ticket.status, "route": ticket.route, "rules": rules, "priority": ticket.priority_label,
+                "department_id": ticket.department_id,
+            })
+            label_trace(
+                tags=[f"route:{ticket.route}", f"rule:{rules[0]}", f"lang:{language}", "entry:new"],
+                metadata={
+                    "category_id": ticket.category_id, "department_id": ticket.department_id,
+                    "priority": ticket.priority_label, "incident": incident and display_id(incident),
+                },
+            )
+    flush()
+    log.info("ticket %s: route=%s rules=%s errors=%s", ticket_id, state.get("route"), rules, state["errors"])
     return state
