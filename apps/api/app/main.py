@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.db.session import SessionLocal, apply_schema
-from app.routers import admin, grievances, intake, meta, review, webhooks
+from app.routers import admin, grievances, incidents, intake, meta, review, webhooks
 from app.seed.embed_history import embed_missing_history, history_embedding_count
 from app.seed.load_csvs import load_all
 from app.services.status import PolicyViolation
@@ -45,6 +45,7 @@ app.include_router(review.router)
 app.include_router(grievances.router)
 app.include_router(webhooks.router)
 app.include_router(admin.router)
+app.include_router(incidents.router)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:

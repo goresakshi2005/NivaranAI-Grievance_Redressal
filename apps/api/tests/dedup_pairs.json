@@ -1,0 +1,29 @@
+{
+  "about": "Synthetic complaints written by the team to calibrate duplicate detection. Not official data. Each group is one category and one locality; each inner list holds reports of the same incident in different words, as the intake agent would render them in English.",
+  "groups": [
+    {"category": "C003", "locality": "Vazirabad", "incidents": [
+      ["Water has been flowing from the main pipeline in Vazirabad for two days, the whole road is under water.", "The pipeline is leaking near Vazirabad chowk, a lot of water is being wasted.", "The pipeline has burst in Vazirabad, Nanded, and water has accumulated on the road."],
+      ["The tap connection pipe outside my house in Vazirabad drips a little all day."]]},
+    {"category": "C001", "locality": "Loha Town", "incidents": [
+      ["There is a big pothole in front of the bus stand in Loha Town and a scooter fell yesterday.", "A deep pit has formed on the road at the Loha bus stand, two-wheelers are slipping.", "The road by the bus stand in Loha is broken with a large hole, it is dangerous at night."],
+      ["The road from the Loha market to the school has been washed out along its whole length after the rain."]]},
+    {"category": "C009", "locality": "Thara", "incidents": [
+      ["All the streetlights on the main road in Thara have been off for a week.", "It is completely dark on Thara main road because the street lamps do not work.", "Street lights are not working in Thara for many days, people are afraid to walk at night."],
+      ["One streetlight near the temple in Thara stays on during the day and flickers at night."]]},
+    {"category": "C006", "locality": "CIDCO", "incidents": [
+      ["The garbage truck has not come to CIDCO for five days and waste is piling up.", "Household waste has not been picked up in CIDCO since last week.", "Nobody is collecting garbage in our CIDCO colony, bags are lying outside every house."],
+      ["The waste collection vehicle in CIDCO comes at 5 in the morning, please change the time."]]},
+    {"category": "C008", "locality": "Shivaji Nagar", "incidents": [
+      ["The drain near the school in Shivaji Nagar is blocked and dirty water is coming onto the road.", "Sewage is overflowing in Shivaji Nagar because the gutter is choked.", "The gutter in front of the Shivaji Nagar school is full of plastic, foul water enters the lane."],
+      ["The drain cover on the corner in Shivaji Nagar is missing and water stands in the open chamber."]]},
+    {"category": "C005", "locality": "Hadgaon Town", "incidents": [
+      ["The tap water in Hadgaon is yellow and smells bad since yesterday.", "Dirty, foul-smelling water is coming from the taps in Hadgaon Town.", "Drinking water supplied in Hadgaon is muddy and children have fallen ill."],
+      ["The water in Hadgaon Town tastes too strongly of chlorine."]]},
+    {"category": "C004", "locality": "Degloor Town", "incidents": [
+      ["There has been no water supply in Degloor for four days.", "Water has not come to our taps in Degloor Town since Friday.", "We are not getting any municipal water in Degloor, the whole area is buying tankers."],
+      ["Water in Degloor Town comes only at 2 at night for twenty minutes with very low pressure."]]},
+    {"category": "C025", "locality": "Mukhed Town", "incidents": [
+      ["The ration shop in Mukhed has been closed for ten days and we cannot get grain.", "The fair price shop in Mukhed Town does not open, families are without their ration.", "Our ration dealer in Mukhed keeps the shop shut and gives no foodgrain."],
+      ["The ration shopkeeper in Mukhed Town gives two kilos less than the entitlement on each card."]]}
+  ]
+}

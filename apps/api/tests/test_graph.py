@@ -56,7 +56,8 @@ def test_scenario_b_stays_with_a_human(client, file_ticket, webhook):
     assert [n["template_id"] for n in p["notifications"]] == ["TICKET_RECEIVED_UNDER_REVIEW"]
     assert [(a["step"], a["actor_type"]) for a in p["audit"]] == [
         ("intake", "AI_SYSTEM"), ("citizen:confirm", "CITIZEN"), ("classify", "AI_SYSTEM"),
-        ("policy_gate", "AI_SYSTEM"), ("tool:update_status", "AI_SYSTEM"), ("tool:notify_citizen", "AI_SYSTEM"),
+        ("policy_gate", "AI_SYSTEM"), ("case_memory", "AI_SYSTEM"), ("dedup", "AI_SYSTEM"),
+        ("tool:update_status", "AI_SYSTEM"), ("tool:notify_citizen", "AI_SYSTEM"),
         ("decide", "AI_SYSTEM"),
     ]
     assert all(a["reason"] for a in p["audit"])
@@ -112,13 +113,14 @@ def test_injection_and_risk_in_routine_categories(file_ticket):
     assert file_ticket(draft(risk_signals=["threat_to_life"]), category("C001")).packet()["gate_rule_ids"] == ["R5_RISK_SIGNAL"]
 
 
-@pytest.mark.parametrize("broken", ["classify", "policy_gate"])
+@pytest.mark.parametrize("broken", ["classify", "policy_gate", "case_memory", "dedup"])
 def test_crashing_node_still_reaches_an_officer(file_ticket, monkeypatch, broken):
     def boom(state):
         raise RuntimeError("secret complaint text")
 
     boom.__name__ = broken
-    nodes = [boom if n.__name__ == broken else n for n in (graph.classify, graph.policy_gate, graph.decide_and_act)]
+    nodes = [boom if n.__name__ == broken else n for n in (
+        graph.classify, graph.policy_gate, graph.case_memory, graph.dedup, graph.decide_and_act)]
     monkeypatch.setattr(graph, "GRAPH", graph.build_graph(tuple(nodes)))
     p = file_ticket(draft(), category("C001")).packet()
     assert p["route"] == "human" and p["status"] == "UNDER_REVIEW" and "R7_LLM_UNAVAILABLE" in p["gate_rule_ids"]

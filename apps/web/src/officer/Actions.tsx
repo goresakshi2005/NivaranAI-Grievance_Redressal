@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../shared/api";
 import { review, type ActionBody, type Detail } from "./api";
 
-type Kind = ActionBody["action"];
+// Incident actions sit next to the incident itself, in TicketPanel.
+type Kind = Exclude<ActionBody["action"], "confirm_incident" | "unlink_incident">;
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 

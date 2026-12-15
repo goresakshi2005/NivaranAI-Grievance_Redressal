@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Category, StatusHistory, Ticket
 from app.db.session import SessionLocal
 from app.services.audit import write_audit
+from app.services.incidents import refresh_incident
 
 TRANSITIONS: dict[str, set[str]] = {
     "SUBMITTED": {"UNDER_REVIEW", "ASSIGNED", "REJECTED"},
@@ -98,4 +99,7 @@ def set_status(
         note=reason,
     ))
     write_audit(db, **audit, action="update_status", reason=reason)
+    if ticket.incident_id:
+        db.flush()
+        refresh_incident(db, ticket.incident_id)
     return ticket

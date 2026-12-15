@@ -79,6 +79,9 @@ export default function DraftCard({ reply, talukas, busy, t, onConfirm, onDescri
         </div>
       </div>
 
+      {reply.similar_open_count > 0 && (
+        <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">{t.similarNote.replace("{count}", String(reply.similar_open_count))}</p>
+      )}
       {reply.needs_clarification && <p className="mt-3 text-sm text-amber-800">{t.needsDetails}</p>}
       {descriptionChanged && (
         <div className="mt-3 space-y-2">

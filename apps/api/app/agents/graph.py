@@ -1,5 +1,5 @@
 """LangGraph orchestrator (spec 9.2), one run per ticket. Edges are unconditional; the lanes split inside
-`decide_and_act`. M5 inserts case_memory and dedup before it. No checkpointers or interrupts (spec 4.2)."""
+`decide_and_act`. No checkpointers or interrupts (spec 4.2)."""
 from __future__ import annotations
 
 import logging
@@ -8,8 +8,10 @@ from functools import wraps
 
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.nodes.case_memory import case_memory
 from app.agents.nodes.classify import classify
 from app.agents.nodes.decide_and_act import decide_and_act
+from app.agents.nodes.dedup import dedup
 from app.agents.nodes.policy_gate import policy_gate
 from app.agents.state import GraphState
 from app.db.models import Ticket
@@ -35,7 +37,7 @@ def guarded(node: Node) -> Node:
     return run
 
 
-def build_graph(nodes: tuple[Node, ...] = (classify, policy_gate, decide_and_act)):
+def build_graph(nodes: tuple[Node, ...] = (classify, policy_gate, case_memory, dedup, decide_and_act)):
     graph = StateGraph(GraphState)
     previous = START
     for node in nodes:

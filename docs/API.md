@@ -49,3 +49,11 @@ A change the policy forbids returns 409 `policy_violation`.
 | POST | `/api/webhooks/mock/{department_id}` | mock department receiver |
 | POST | `/api/webhooks/department-callback?sig=` | `{ticket_id, event: acknowledged \| completed, note?}` |
 | POST | `/api/admin/simulate/department-complete` | `{ticket_id}`; officer token and `DEMO_MODE=true` |
+
+## Incidents and similar complaints (M5)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/intake/{session_id}/similar` | open complaints like the draft (never sensitive ones) |
+| GET | `/api/incidents?status=OPEN\|RESOLVED` | incidents with each ticket's own status (officer token) |
+| POST | `/api/review/{ticket_id}/action` | adds `confirm_incident` and `unlink_incident` |

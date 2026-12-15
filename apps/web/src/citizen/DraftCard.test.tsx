@@ -12,6 +12,7 @@ const reply: MessageReply = {
   },
   needs_clarification: false,
   clarifying_question: null,
+  similar_open_count: 0,
   llm_unavailable: false,
 };
 
@@ -25,6 +26,12 @@ describe("DraftCard", () => {
   it("allows Confirm on a complete draft", () => expect(confirmDisabled(render())).toBe(false));
   it("disables Confirm while details are missing", () => expect(confirmDisabled(render({ needs_clarification: true }))).toBe(true));
   it("disables Confirm while busy", () => expect(confirmDisabled(render({}, true))).toBe(true));
+  it("mentions similar complaints without blocking Confirm", () => {
+    const html = render({ similar_open_count: 2 });
+    expect(html).toContain(strings.mr.similarNote.replace("{count}", "2"));
+    expect(confirmDisabled(html)).toBe(false);
+    expect(render()).not.toContain("bg-sky-50");
+  });
   it("labels AI text, and not the fallback draft", () => {
     expect(render()).toContain(strings.mr.aiNote);
     expect(render({ llm_unavailable: true })).not.toContain(strings.mr.aiNote);

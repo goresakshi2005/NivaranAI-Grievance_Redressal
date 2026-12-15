@@ -57,5 +57,7 @@
   "status_RESOLVED_PENDING_CONFIRMATION": "Please confirm the fix",
   "status_CLOSED": "Closed",
   "status_REOPENED": "Reopened",
-  "status_REJECTED": "Not accepted"
+  "status_REJECTED": "Not accepted",
+  "similarNote": "{count} similar open complaints near you were filed in the last 3 days. Your complaint will still get its own number.",
+  "incidentNote": "{count} complaints about this problem are linked. Yours keeps its own number."
 }

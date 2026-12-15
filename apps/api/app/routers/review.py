@@ -1,4 +1,4 @@
-"""Officer review queue and actions (spec 11.4). Incident actions come in M5, escalation in M7."""
+"""Officer review queue and actions (spec 11.4). Escalation comes in M7."""
 from __future__ import annotations
 
 import secrets
@@ -13,10 +13,11 @@ from app.agents.nodes.intake import NOT_REDACTED
 from app.agents.nodes.policy_gate import RULES
 from app.config import settings
 from app.db.models import (
-    AuditLog, Category, Citizen, Department, Notification, StatusHistory, Ticket, WebhookDelivery,
+    AuditLog, Category, Citizen, Department, History, Incident, Notification, StatusHistory, Ticket, WebhookDelivery,
 )
 from app.db.session import get_db
 from app.services.audit import write_audit
+from app.services.incidents import display_id, unlink
 from app.services.priority import LEVELS
 from app.services.status import PolicyViolation, can_change
 from app.tools.registry import Actor, propose_resolution, run_assignment, update_status
@@ -31,7 +32,32 @@ def require_officer(authorization: str = Header(default="")) -> None:
 router = APIRouter(prefix="/api/review", tags=["review"], dependencies=[Depends(require_officer)])
 
 
-def _packet(ticket: Ticket, category: Category | None, department: Department | None) -> dict:
+def _evidence(db: Session, ticket_ids: list[str]) -> dict[str, AuditLog]:
+    """The latest case-memory row per ticket: the audit log is where the evidence is kept."""
+    rows = db.scalars(select(AuditLog).where(AuditLog.ticket_id.in_(ticket_ids), AuditLog.step == "case_memory").order_by(AuditLog.audit_id))
+    return {row.ticket_id: row for row in rows}
+
+
+def _cases(db: Session, row: AuditLog | None) -> list[dict]:
+    if row is None or not row.retrieved_case_ids:
+        return []
+    found = {h.grievance_id: h for h in db.scalars(select(History).where(History.grievance_id.in_(row.retrieved_case_ids)))}
+    similarity = (row.output or {}).get("similarity", {})
+    return [
+        {
+            "grievance_id": i, "category_id": h.category_id, "subcategory": h.subcategory, "complaint_text": h.complaint_text,
+            "status": h.status, "resolution_text": h.resolution_text or None, "citizen_feedback": h.citizen_feedback or None,
+            "duration_days": (h.resolution_date - h.submission_date).days if h.resolution_date else None,
+            "similarity": similarity.get(i),
+        }
+        for i in row.retrieved_case_ids if (h := found.get(i))
+    ]
+
+
+def _packet(
+    ticket: Ticket, category: Category | None, department: Department | None, incident: Incident | None,
+    evidence: AuditLog | None,
+) -> dict:
     t = ticket.as_dict()
     return {
         **{k: t[k] for k in (
@@ -46,9 +72,12 @@ def _packet(ticket: Ticket, category: Category | None, department: Department | 
         "gate_reason_text": " ".join(RULES.get(r, r) for r in ticket.gate_rule_ids)
         + (" An officer is handling it." if ticket.route == "human" and ticket.gate_rule_ids == ["R_AUTO_OK"] else ""),
         "summary": ticket.description_redacted,
-        "evidence_summary": None,  # M5
-        "retrieved_cases": [],
-        "incident": None,
+        "evidence_summary": (evidence.output or {}).get("evidence") if evidence else None,
+        "retrieved_case_ids": evidence.retrieved_case_ids if evidence else [],
+        "incident": incident and {
+            "id": display_id(incident.incident_id), "count": incident.ticket_count, "confirmed": incident.confirmed_by_officer,
+            "title": incident.title,
+        },
         "sla": {
             "days": t["sla_days"], "due_at": t["due_at"], "risk_score": t["sla_risk_score"], "risk_label": None,  # M7
             "escalation_level": t["escalation_level"],
@@ -59,9 +88,10 @@ def _packet(ticket: Ticket, category: Category | None, department: Department | 
 
 def _tickets():
     return (
-        select(Ticket, Category, Department)
+        select(Ticket, Category, Department, Incident)
         .outerjoin(Category, Category.category_id == Ticket.category_id)
         .outerjoin(Department, Department.department_id == Ticket.department_id)
+        .outerjoin(Incident, Incident.incident_id == Ticket.incident_id)
     )
 
 
@@ -86,7 +116,9 @@ def queue(
         "oldest": (Ticket.created_at,),
         "newest": (Ticket.created_at.desc(),),
     }[sort]
-    return [_packet(*row) for row in db.execute(stmt.order_by(*order, Ticket.ticket_id)).all()]
+    rows = db.execute(stmt.order_by(*order, Ticket.ticket_id)).all()
+    evidence = _evidence(db, [row[0].ticket_id for row in rows])
+    return [_packet(*row, evidence.get(row[0].ticket_id)) for row in rows]
 
 
 @router.get("/{ticket_id}")
@@ -95,6 +127,7 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
     if row is None:
         raise HTTPException(404, "ticket not found")
     ticket: Ticket = row[0]
+    evidence = _evidence(db, [ticket_id]).get(ticket_id)
     # Contact details are shown only once the category is known not to require identity hiding.
     if ticket.identity_protected:
         citizen: dict | str = "protected (identity-hiding category)"
@@ -108,7 +141,8 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
     sent = db.scalars(select(Notification).where(Notification.ticket_id == ticket_id).order_by(Notification.id))
     deliveries = db.scalars(select(WebhookDelivery).where(WebhookDelivery.ticket_id == ticket_id).order_by(WebhookDelivery.id))
     return {
-        **_packet(*row),
+        **_packet(*row, evidence),
+        "retrieved_cases": _cases(db, evidence),
         "citizen": citizen,
         "original_text": None if ticket.identity_protected else ticket.raw_input,
         "rules": [{"id": r, "meaning": RULES.get(r, r)} for r in ticket.gate_rule_ids],
@@ -127,7 +161,10 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
 
 class ActionIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    action: Literal["approve_assignment", "override_department", "resolve", "reject", "add_note", "set_priority"]
+    action: Literal[
+        "approve_assignment", "override_department", "resolve", "reject", "add_note", "set_priority", "confirm_incident",
+        "unlink_incident",
+    ]
     department_id: str | None = None
     resolution_text: str | None = Field(default=None, max_length=2000)
     note: str | None = Field(default=None, max_length=2000)
@@ -203,6 +240,18 @@ def act(ticket_id: str, body: ActionIn, db: Session = Depends(get_db)) -> dict:
             raise PolicyViolation(f"The priority cannot be changed while the ticket is {status}.")
         ticket.priority_label = new
         reason, output = f"Changed the priority from {old_priority} to {new}.", {"from": old_priority, "to": new}
+
+    elif body.action in ("confirm_incident", "unlink_incident"):
+        if ticket.incident_id is None:
+            raise HTTPException(409, "the ticket is not part of an incident")
+        incident = db.get(Incident, ticket.incident_id)
+        output = {"incident": display_id(incident.incident_id)}
+        if body.action == "confirm_incident":
+            incident.confirmed_by_officer = True
+            reason = "Confirmed that these tickets are about the same problem."
+        else:
+            unlink(db, ticket)
+            reason = "Removed the ticket from the incident: it is a different problem."
 
     else:
         reason = _need(body.note, "write a note")

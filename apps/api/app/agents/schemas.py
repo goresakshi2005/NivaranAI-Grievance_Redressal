@@ -50,3 +50,10 @@ class Classification(BaseModel):
     confidence: float
     rationale: str
     alternatives: list[CategoryAlternative]
+
+
+class EvidenceSummary(BaseModel):
+    summary: str
+    typical_resolution_days: float | None
+    cited_case_ids: list[str]
+    confidence: Literal["low", "medium", "high"]

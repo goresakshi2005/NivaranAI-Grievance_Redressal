@@ -11,6 +11,7 @@ from app.agents.schemas import IntakeDraft, StoredDraft
 from app.i18n.templates import intake_text
 from app.services.identity import mask_pii
 from app.services.llm import LLMUnavailable, call_structured
+from app.services.places import taluka_of
 
 PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "intake.md"
 MAX_TOKENS = 2048
@@ -62,7 +63,8 @@ def _fallback_draft(turns: list[dict], language: str | None) -> StoredDraft:
 
 
 def intake_normalise(
-    turns: list[dict], talukas: list[str], language: str | None = None, known_names: tuple[str | None, ...] = ()
+    turns: list[dict], talukas: list[str], language: str | None = None, known_names: tuple[str | None, ...] = (),
+    localities: dict[str, str] | None = None,
 ) -> IntakeResult:
     """`turns` ends with the citizen's current message."""
     system = _template().replace("{talukas}", ", ".join(talukas))
@@ -72,8 +74,12 @@ def intake_normalise(
         return IntakeResult(_fallback_draft(turns, language), model=None, error=exc.code)
 
     draft = StoredDraft(**result.output.model_dump())
-    draft.taluka = match_taluka(draft.taluka, talukas)
+    named_taluka = draft.taluka
+    draft.taluka = match_taluka(named_taluka, talukas)
     draft.locality = (draft.locality or "").strip() or None
+    # People name their locality and assume the rest. The citizen sees the result and can correct it.
+    if not named_taluka:
+        draft.taluka = taluka_of(draft.locality, localities or {})
     draft.description_redacted = mask_pii(draft.description_redacted, known_names)
 
     asked = sum(1 for t in turns if t["role"] == "assistant")

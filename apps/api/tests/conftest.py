@@ -66,9 +66,10 @@ def db(client) -> Iterator["Session"]:
 def fake_llm(monkeypatch) -> Callable:
     """`calls = fake_llm(reply, ...)`: each reply is a model instance to return or an exception to raise.
     Returns the list of (system, user) prompts the code sent. Classification replies are optional: without
-    one, classification fails as if the AI were down."""
-    from app.agents.nodes import classify, intake
-    from app.agents.schemas import Classification
+    one, classification fails as if the AI were down. Evidence replies are optional too and default to a
+    plain summary."""
+    from app.agents.nodes import case_memory, classify, intake
+    from app.agents.schemas import Classification, EvidenceSummary
     from app.services.llm import LLMResult, LLMUnavailable
 
     def install(*replies) -> list[tuple[str, str]]:
@@ -78,6 +79,10 @@ def fake_llm(monkeypatch) -> Callable:
             calls.append((system, user))
             if schema is Classification and not queue:
                 raise LLMUnavailable("no_fake_reply")
+            if schema is EvidenceSummary and not queue:
+                return LLMResult(
+                    output=EvidenceSummary(summary="Similar cases were repaired.", typical_resolution_days=None,
+                                           cited_case_ids=[], confidence="low"), model="fake-model")
             reply = queue.pop(0)
             if isinstance(reply, Exception):
                 raise reply
@@ -86,6 +91,7 @@ def fake_llm(monkeypatch) -> Callable:
 
         monkeypatch.setattr(intake, "call_structured", call)
         monkeypatch.setattr(classify, "call_structured", call)
+        monkeypatch.setattr(case_memory, "call_structured", call)
         return calls
 
     return install
@@ -112,9 +118,13 @@ def webhook(monkeypatch):
 
 
 @pytest.fixture
-def file_ticket(client, fake_llm) -> Callable:
+def file_ticket(client, fake_llm, db) -> Callable:
     """Files a complaint through the API with fake AI replies and returns a handle on it."""
     from app.config import settings
+
+    # Tickets of earlier tests leave the duplicate window, so tests do not group with each other.
+    db.execute(text("UPDATE tickets SET created_at = created_at - interval '30 days'"))
+    db.commit()
 
     officer = {"Authorization": f"Bearer {settings.OFFICER_API_TOKEN}"}
 
@@ -137,8 +147,8 @@ def file_ticket(client, fake_llm) -> Callable:
         def confirm(self):
             return client.post(f"/api/grievances/{self.id}/confirm", headers=self.headers)
 
-    def _file(intake, classification=None, text="complaint", **citizen) -> Filed:
-        calls = fake_llm(*[r for r in (intake, classification) if r is not None])
+    def _file(intake, classification=None, text="complaint", evidence=None, **citizen) -> Filed:
+        calls = fake_llm(*[r for r in (intake, classification, evidence) if r is not None])
         body = {"display_name": "Ramesh", "phone": "9876543210"} | citizen
         headers = {"X-Citizen-Id": client.post("/api/citizens", json=body).json()["citizen_id"]}
         session = client.post("/api/intake/sessions", json={}, headers=headers).json()["session_id"]

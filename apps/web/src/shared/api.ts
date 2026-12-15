@@ -19,6 +19,7 @@ export type MessageReply = {
   draft: IntakeDraft;
   needs_clarification: boolean;
   clarifying_question: string | null;
+  similar_open_count: number;
   llm_unavailable: boolean;
 };
 
@@ -42,6 +43,7 @@ export type ComplaintDetail = Complaint & {
   resolution_text: string | null;
   resolution_by: string | null;
   rejection_reason: string | null;
+  incident_summary: { ticket_count: number } | null;
   status_history: { status: TicketStatus; ts: string; actor_type: string }[];
   notifications: { channel: string; message: string; ts: string; delivered: boolean }[];
 };

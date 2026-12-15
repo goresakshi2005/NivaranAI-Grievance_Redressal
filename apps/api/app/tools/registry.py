@@ -1,6 +1,6 @@
 """Tool functions (spec 10.1). Each checks that the actor may act, changes the database, and writes an audit row.
-They run in their own transactions, so one failed step never undoes or hides an earlier one. M5 adds
-`link_incident`, M7 `raise_escalation`."""
+They run in their own transactions, so one failed step never undoes or hides an earlier one. M7 adds
+`raise_escalation`."""
 from __future__ import annotations
 
 import logging
@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Category, Department, Ticket, WebhookDelivery
+from app.db.models import Category, Department, Incident, Ticket, WebhookDelivery
 from app.db.session import SessionLocal
 from app.i18n.templates import DEFAULT_RESOLUTION, localized
 from app.services.audit import write_audit
@@ -109,7 +109,8 @@ def fire_webhook(ticket_id: str, kind: str, actor: Actor, summary: str | None = 
         if not actor.first_time("fire_webhook", ticket_id, kind, department.department_id):
             return {"skipped": True}
         payload = webhooks.build_work_order(
-            ticket, category, department, actor.type, mask_pii(summary or ticket.description_redacted)
+            ticket, category, department, actor.type, mask_pii(summary or ticket.description_redacted),
+            db.get(Incident, ticket.incident_id) if ticket.incident_id else None,
         )
         url = webhooks.target_url(department.department_id)
         delivery = dict(

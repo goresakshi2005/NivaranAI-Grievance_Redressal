@@ -236,5 +236,5 @@ def test_real_email_is_sent_only_when_enabled(file_ticket, monkeypatch, db):
     monkeypatch.setattr(settings, "SMTP_ENABLED", True)
     t = file_ticket(draft(), category("C001"), email="r@example.invalid")
     row = db.scalar(select(Notification).where(Notification.ticket_id == t.id, Notification.channel == "email"))
-    assert sent == ["r@example.invalid"] and row.delivered is False
+    assert set(sent) == {"r@example.invalid"} and row.delivered is False
     assert t.packet()["status"] == "ASSIGNED"

@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from app.agents.nodes.policy_gate import RULES
 from app.agents.state import GraphState
-from app.db.models import Category, Ticket
+from app.db.models import Ticket
 from app.db.session import SessionLocal
 from app.services.audit import write_audit
-from app.services.priority import priority
+from app.services.incidents import apply_priority
 from app.tools.registry import Actor, run_assignment, safely_notify, update_status
 
 
@@ -14,18 +14,23 @@ def decide_and_act(state: GraphState) -> GraphState:
     ticket_id = state["ticket_id"]
     # If the gate itself failed there is no route: that can only mean a human.
     route = state.get("route", "human")
-    rules = state.get("gate_rule_ids") or ["R7_LLM_UNAVAILABLE"]
+    rules = list(state.get("gate_rule_ids") or [])
+    if state.get("errors") and "R7_LLM_UNAVAILABLE" not in rules:
+        # Something failed, possibly after the gate ran (spec 4.3, 9.2): never act automatically on a partial result.
+        rules = [r for r in rules if r != "R_AUTO_OK"] + ["R7_LLM_UNAVAILABLE"]
+        rules.sort(key=list(RULES).index)
+    if state.get("errors"):
+        route = "human"
     with SessionLocal() as db:
         ticket = db.get(Ticket, ticket_id)
         if route == "human":
             ticket.route = "human"
-        if not state.get("gate_rule_ids"):
-            ticket.gate_rule_ids = list(dict.fromkeys([*ticket.gate_rule_ids, *rules]))
-        category = db.get(Category, ticket.category_id) if ticket.category_id else None
-        score, label = priority(
-            category.default_priority if category else None, ticket.urgency, state["draft"]["affected_scope"]
-        )
-        ticket.priority_score, ticket.priority_label = score, label
+        if rules != state.get("gate_rule_ids"):
+            # Without a gate result, keep what was known when the ticket was created.
+            known = [] if state.get("gate_rule_ids") else ticket.gate_rule_ids
+            rules = sorted({*known, *rules}, key=list(RULES).index)
+            ticket.gate_rule_ids = rules
+        score, label = apply_priority(db, ticket)
         db.commit()
 
     actor = Actor("AI_SYSTEM", "decide_and_act")
@@ -43,6 +48,9 @@ def decide_and_act(state: GraphState) -> GraphState:
         actions, reason = ["update_status"], f"Sent to an officer. {why}"
     if route == "human" and safely_notify(ticket_id, "TICKET_RECEIVED_UNDER_REVIEW", actor):
         actions.append("notify_citizen")
+
+    for linked in state.get("newly_linked", []):
+        safely_notify(linked, "DUPLICATE_LINKED", actor)
 
     with SessionLocal() as db:
         write_audit(

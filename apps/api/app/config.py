@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     # --- policy / agents ---
     GATE_CONFIDENCE_THRESHOLD: float = 0.80
     RAG_TOP_K: int = 5
-    DEDUP_SIMILARITY_SAME_LOCALITY: float = 0.85
+    DEDUP_SIMILARITY_SAME_LOCALITY: float = 0.65  # measured, docs/DECISIONS.md #49
     DEDUP_SIMILARITY_SAME_TALUKA: float = 0.90
     DEDUP_WINDOW_HOURS: int = 72
     RECURRENCE_WINDOW_DAYS: int = 30

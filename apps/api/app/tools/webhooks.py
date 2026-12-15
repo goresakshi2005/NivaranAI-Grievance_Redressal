@@ -7,7 +7,8 @@ import hmac
 import httpx
 
 from app.config import settings
-from app.db.models import Category, Department, Ticket
+from app.db.models import Category, Department, Incident, Ticket
+from app.services.incidents import display_id
 
 TIMEOUT_SECONDS = 5.0
 
@@ -25,7 +26,8 @@ def target_url(department_id: str) -> str:
 
 
 def build_work_order(
-    ticket: Ticket, category: Category | None, department: Department, requested_by: str, summary: str
+    ticket: Ticket, category: Category | None, department: Department, requested_by: str, summary: str,
+    incident: Incident | None = None,
 ) -> dict:
     """Redacted text and broad location only."""
     return {
@@ -42,8 +44,8 @@ def build_work_order(
         "taluka": ticket.taluka,
         "locality": ticket.locality,
         "summary": summary,
-        "incident_id": None,  # M5
-        "incident_ticket_count": None,
+        "incident_id": display_id(incident.incident_id) if incident else None,
+        "incident_ticket_count": incident.ticket_count if incident else None,
         "requested_by": requested_by,
         "callback_url": f"{settings.PUBLIC_API_BASE_URL.rstrip('/')}/api/webhooks/department-callback"
                         f"?sig={callback_signature(ticket.ticket_id)}",

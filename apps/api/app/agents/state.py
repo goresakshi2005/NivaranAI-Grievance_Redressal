@@ -1,4 +1,4 @@
-"""Graph state (spec 9.1). M5 adds the evidence and dedup fields."""
+"""Graph state (spec 9.1)."""
 from __future__ import annotations
 
 from typing import Literal, TypedDict
@@ -20,6 +20,13 @@ class GraphState(TypedDict, total=False):
     department_id: str | None
     assignee: str | None
     sla_days: int | None
+    # evidence: also kept in the audit row, where the officer view reads it
+    retrieved_cases: list[dict]
+    evidence_summary: dict | None
+    # dedup
+    incident_id: str | None
+    duplicate_candidates: list[dict]
+    newly_linked: list[str]  # tickets to tell that they now belong to a larger issue
     # decision
     priority_score: float
     priority_label: str

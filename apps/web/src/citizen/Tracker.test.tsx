@@ -7,7 +7,7 @@ import { DetailView } from "./Tracker";
 
 const base: ComplaintDetail = {
   ticket_id: "NVR-000001", status: "ASSIGNED", created_at: "2026-12-15T05:00:00Z", description: "खड्डा", department: "Public Works Department",
-  sla_days: 5, identity_protected: false, resolution_text: null, resolution_by: null, rejection_reason: null,
+  sla_days: 5, identity_protected: false, resolution_text: null, resolution_by: null, rejection_reason: null, incident_summary: null,
   status_history: [{ status: "SUBMITTED", ts: "2026-12-15T05:00:00Z", actor_type: "CITIZEN" }],
   notifications: [{ channel: "whatsapp_simulated", message: "m", ts: "2026-12-15T05:00:00Z", delivered: true }],
 };

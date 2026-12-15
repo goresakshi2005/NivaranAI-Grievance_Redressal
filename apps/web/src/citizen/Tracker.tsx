@@ -99,6 +99,7 @@ export function DetailView({ data, language, t, saving, onConfirm }: ViewProps) 
             </p>
           )
         )}
+        {data.incident_summary && <p className="mt-3 text-sm text-sky-900">{t.incidentNote.replace("{count}", String(data.incident_summary.ticket_count))}</p>}
         {data.status === "REJECTED" && data.rejection_reason && <p className="mt-3 break-words text-sm">{t.rejectedReason}: {data.rejection_reason}</p>}
       </section>
 

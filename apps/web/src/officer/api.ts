@@ -21,6 +21,31 @@ export type Packet = {
   confidence: number | null;
   summary: string;
   sla: { days: number | null; due_at: string | null };
+  incident: { id: string; count: number; confirmed: boolean; title: string } | null;
+  evidence_summary: { summary: string; typical_resolution_days: number | null; cited_case_ids: string[]; confidence: string } | null;
+};
+
+export type PastCase = {
+  grievance_id: string;
+  subcategory: string;
+  complaint_text: string;
+  status: string;
+  resolution_text: string | null;
+  citizen_feedback: string | null;
+  duration_days: number | null;
+  similarity: number | null;
+};
+
+export type Incident = {
+  display_id: string;
+  title: string;
+  category: string;
+  status: "OPEN" | "RESOLVED";
+  ticket_count: number;
+  confirmed_by_officer: boolean;
+  sensitive: boolean;
+  last_seen_at: string;
+  tickets: { ticket_id: string; status: string; priority_label: Packet["priority_label"]; similarity: number | null; summary: string }[];
 };
 
 export type AuditRow = { audit_id: number; ts: string; actor_type: string; actor_id: string; action: string; confidence: number | null; reason: string };
@@ -30,6 +55,7 @@ export type Detail = Packet & {
   original_text: string | null;
   rules: { id: string; meaning: string }[];
   audit: AuditRow[];
+  retrieved_cases: PastCase[];
   webhooks: { id: number; kind: string; mock_webhook_id: string; response_code: number | null; ts: string }[];
   needs_summary: boolean;
   resolution_text: string | null;
@@ -37,7 +63,7 @@ export type Detail = Packet & {
 };
 
 export type ActionBody = {
-  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority";
+  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority" | "confirm_incident" | "unlink_incident";
   department_id?: string;
   resolution_text?: string;
   note?: string;
@@ -78,6 +104,7 @@ async function call<T>(path: string, auth: string, body?: unknown): Promise<T> {
 
 export const review = {
   queue: (auth: string, route: string) => call<Packet[]>(`review/queue${route ? `?route=${route}` : ""}`, auth),
+  incidents: (auth: string) => call<Incident[]>("incidents", auth),
   detail: (auth: string, id: string) => call<Detail>(`review/${encodeURIComponent(id)}`, auth),
   act: (auth: string, id: string, body: ActionBody) =>
     call<{ status: string; warning: string | null }>(`review/${encodeURIComponent(id)}/action`, auth, body),

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Citizen, Department, Notification, StatusHistory, Ticket
+from app.db.models import Citizen, Department, Incident, Notification, StatusHistory, Ticket
 from app.db.session import get_db
 from app.routers.intake import current_citizen
 from app.tools.registry import Actor, safely_notify, update_status
@@ -47,6 +47,7 @@ def get_own(ticket_id: str, citizen: Citizen = Depends(current_citizen), db: Ses
     sent = db.scalars(select(Notification).where(Notification.ticket_id == ticket_id).order_by(Notification.id))
     # Only a real assignment is shown, and never the department of a protected ticket.
     department = db.get(Department, ticket.department_id) if ticket.assignee and not ticket.identity_protected else None
+    incident = db.get(Incident, ticket.incident_id) if ticket.incident_id else None
     proposed = next((h for h in reversed(history) if h.to_status == "RESOLVED_PENDING_CONFIRMATION"), None)
     rejected = next((h for h in history if h.to_status == "REJECTED"), None)
     return {
@@ -61,7 +62,9 @@ def get_own(ticket_id: str, citizen: Citizen = Depends(current_citizen), db: Ses
         "notifications": [
             {"channel": n.channel, "message": n.message, "ts": n.ts.isoformat(), "delivered": n.delivered} for n in sent
         ],
-        "incident_summary": None,  # M5
+        # A count only, and never for a ticket that is or might be sensitive.
+        "incident_summary": {"ticket_count": incident.ticket_count}
+        if incident and incident.ticket_count > 1 and not ticket.identity_protected else None,
         "why_card": None,  # M8
     }
 

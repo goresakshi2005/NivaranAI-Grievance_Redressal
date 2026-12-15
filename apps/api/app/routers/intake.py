@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
@@ -16,7 +17,12 @@ from app.config import settings
 from app.db.models import AuditLog, Citizen, History, IntakeSession, StatusHistory, Ticket
 from app.db.session import get_db
 from app.services.audit import write_audit
+from app.services.duplicates import find_candidates
+from app.services.embeddings import embed_text
+from app.services.places import known_localities
 from app.services.priority import priority
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["intake"])
 
@@ -97,6 +103,32 @@ def create_session(body: SessionIn, citizen: Citizen = Depends(current_citizen),
     return {"session_id": str(row.session_id), "talukas": _talukas(db)}
 
 
+def _similar(db: Session, draft: StoredDraft) -> list[dict]:
+    """Open complaints that look like this draft. There is no category yet, so every ticket that is or might be
+    sensitive is left out, and a draft with risk signals gets no comparison at all. Only a hint: never blocks filing."""
+    if draft.llm_unavailable or draft.needs_clarification or draft.risk_signals:
+        return []
+    try:
+        vector = embed_text(draft.description_en)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("similar-complaints check skipped: %s", type(exc).__name__)
+        return []
+    found = find_candidates(
+        db, vector, taluka=draft.taluka, locality=draft.locality, at=dt.datetime.now(dt.UTC), public_only=True
+    )
+    return [
+        {"ticket_id": c.ticket.ticket_id, "locality": c.ticket.locality, "created_at": c.ticket.created_at.isoformat(),
+         "status": c.ticket.status}
+        for c in found if c.matches
+    ]
+
+
+@router.get("/intake/{session_id}/similar")
+def similar(session_id: uuid.UUID, citizen: Citizen = Depends(current_citizen), db: Session = Depends(get_db)) -> list[dict]:
+    row = _session(db, session_id, citizen)
+    return _similar(db, StoredDraft(**row.draft)) if row.draft else []
+
+
 @router.post("/intake/{session_id}/message")
 def post_message(
     session_id: uuid.UUID, body: MessageIn, citizen: Citizen = Depends(current_citizen), db: Session = Depends(get_db)
@@ -107,7 +139,9 @@ def post_message(
         raise HTTPException(409, "this complaint is already submitted")
 
     turns = [*row.turns, _turn("citizen", body.text)]
-    result = intake_normalise(turns, _talukas(db), row.language, (citizen.display_name,))
+    result = intake_normalise(
+        turns, _talukas(db), row.language, (citizen.display_name,), known_localities(db)
+    )
     draft = result.draft
     reply = draft.clarifying_question if draft.needs_clarification else draft.confirmation_summary
     row.turns = [*turns, _turn("assistant", reply)]
@@ -133,7 +167,7 @@ def post_message(
         "draft": draft.intake_draft().model_dump(),
         "needs_clarification": draft.needs_clarification,
         "clarifying_question": draft.clarifying_question,
-        "similar_open_count": None,  # M5
+        "similar_open_count": len(_similar(db, draft)),
         "llm_unavailable": draft.llm_unavailable,
     }
 

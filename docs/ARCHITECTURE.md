@@ -47,3 +47,11 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
 - `services/notifications.py`: static templates in three languages; email and WhatsApp are simulated by default.
 - `routers/grievances.py` (citizen tracker), `routers/webhooks.py` (mock department), `routers/admin.py` (demo
   only), and actions in `routers/review.py`.
+
+## M5 (case memory and duplicates)
+
+- The graph is now `classify -> policy_gate -> case_memory -> dedup -> decide_and_act`.
+- `agents/nodes/case_memory.py`: five nearest past cases (same category first), then an AI summary checked in code.
+- `services/duplicates.py`: candidate search by category, place, 72-hour window and similarity; shared by the dedup
+  node and the citizen's "similar complaints" note. `services/places.py` compares place names.
+- `services/incidents.py`: links, counts, priority and incident status. `routers/incidents.py` lists them.

@@ -73,9 +73,7 @@ only records choices the spec left open.
 19. **During development only `db` runs in Docker**; the API and web app run on the host. The full
     `docker compose up --build` is still the deliverable and is re-verified at M10.
 
-20. **Open question for M5: dedup thresholds.** English renderings of the three scenario C complaints score 0.66 to 0.75
-    against each other (0.69 to 0.74 with the full-precision model), below the spec thresholds of 0.85/0.90. Not a
-    quantisation effect. Needs a team decision before M5; thresholds are config values, nothing changed yet.
+20. **Dedup thresholds:** raised here as an open question, answered in #49.
 
 ## 2026-12-15 (M2)
 
@@ -147,3 +145,29 @@ street-wide C001 pothole 10*3 + 4*3 + 3*1 = 45, which is the CRITICAL cut-off. T
 48. **The optional `DEMO_AUTO_COMPLETE_SECONDS` (spec 9.5) is not built**; the demo button covers it.
 
 Until M8 a citizen who disagrees with a proposed resolution cannot dispute it in the app.
+
+## 2026-12-15 (M5)
+
+49. **`DEDUP_SIMILARITY_SAME_LOCALITY` is 0.65, not the spec's 0.85** (deviation from spec 6). Measured with
+    `scripts/calibrate_dedup.py` on 32 complaints the team wrote (`tests/dedup_pairs.json`, synthetic):
+
+    | Cut-off | Duplicate pairs found | Later reports that join | Look-alike pairs grouped |
+    |---|---|---|---|
+    | 0.85 (spec) | 0 of 24 | 0 of 16 | 0 of 24 |
+    | 0.70 | 7 of 24 | 7 of 16 | 1 of 24 |
+    | **0.65** | 15 of 24 | 12 of 16 | 5 of 24 |
+    | 0.60 | 18 of 24 | 13 of 16 | 8 of 24 |
+
+    A wrong group is cheap (nothing is merged and an officer can undo it). The set is small and written by us, so
+    re-check it with real AI translations. Other localities in the taluka keep 0.90; no location keeps 0.92.
+50. **Place names are matched loosely.** Spec 8.6 compares localities case-insensitively, but "Vazirabad chowk" and
+    "Wazirabad" are the same place. One name may contain the other, or, inside one taluka, be a near-identical
+    spelling. Two complaints with the same locality but an unknown taluka are also compared.
+51. **A missing taluka is filled in from a known locality** (history data, read at runtime). The citizen sees it in
+    the draft and can change it. A taluka the AI named but we do not know is never replaced by a guess.
+52. **The "similar complaints" note uses no category**, because none exists before filing. Tickets that are or might
+    be sensitive are left out, and drafts with risk signals get no comparison.
+53. **Evidence is kept in the `case_memory` audit row**, since spec 7 has no column for it. Unknown case ids and
+    durations outside the retrieved cases' range are removed.
+54. **If the evidence summary fails, a routine ticket goes to an officer with R7** (spec 4.3: any LLM failure).
+55. **A priority set by an officer is not changed** when the incident grows.

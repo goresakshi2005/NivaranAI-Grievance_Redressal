@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Actions from "./Actions";
 import type { Detail } from "./api";
+import Evidence from "./Evidence";
 import { Chip, label } from "./QueueTable";
 
 type Props = { ticket: Detail; auth: string; onClose: () => void; onDone: () => Promise<void> };
@@ -62,6 +63,7 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
           </ol>
         </div>
       </div>
+      <Evidence ticket={ticket} auth={auth} onDone={onDone} />
       <Actions ticket={ticket} auth={auth} onDone={onDone} />
     </section>
   );

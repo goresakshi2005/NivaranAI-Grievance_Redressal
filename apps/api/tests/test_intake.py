@@ -65,7 +65,7 @@ def test_scenario_a_draft_then_ticket(chat, fake_llm, db):
     assert (ticket.taluka, ticket.locality, ticket.language, ticket.urgency) == ("Nanded", "Vazirabad", "mr", "high")
     assert ticket.raw_input == SCENARIO_A
     assert set(ticket.draft) == set(IntakeDraft.model_fields)
-    history = db.scalars(select(StatusHistory).where(StatusHistory.ticket_id == ticket.ticket_id)).all()
+    history = db.scalars(select(StatusHistory).where(StatusHistory.ticket_id == ticket.ticket_id).order_by(StatusHistory.id)).all()
     assert (history[0].from_status, history[0].to_status, history[0].actor_type) == (None, "SUBMITTED", "CITIZEN")
 
 

@@ -57,5 +57,7 @@
   "status_RESOLVED_PENDING_CONFIRMATION": "कृपया पुष्टि करें",
   "status_CLOSED": "बंद",
   "status_REOPENED": "फिर से खोली गई",
-  "status_REJECTED": "स्वीकार नहीं हुई"
+  "status_REJECTED": "स्वीकार नहीं हुई",
+  "similarNote": "पिछले 3 दिनों में आपके पास ऐसी {count} खुली शिकायतें दर्ज हुई हैं। आपकी शिकायत को फिर भी अपना क्रमांक मिलेगा।",
+  "incidentNote": "इस समस्या की {count} शिकायतें आपस में जुड़ी हैं। आपकी शिकायत का अपना क्रमांक बना रहेगा।"
 }

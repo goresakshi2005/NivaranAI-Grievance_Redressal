@@ -1,6 +1,6 @@
 import type { Packet } from "./api";
 
-const PRIORITY: Record<Packet["priority_label"], string> = {
+export const PRIORITY: Record<Packet["priority_label"], string> = {
   CRITICAL: "bg-red-700 text-white",
   HIGH: "bg-orange-200 text-orange-950",
   MEDIUM: "bg-amber-100 text-amber-900",
@@ -27,7 +27,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-100 text-slate-700">
           <tr>
-            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Status", "Due"].map((h) => (
+            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due"].map((h) => (
               <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>
             ))}
           </tr>
@@ -45,6 +45,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
               <td className="px-3 py-2">{p.confidence === null ? "None" : `${Math.round(p.confidence * 100)}%`}</td>
               <td className="px-3 py-2"><Chip className={p.route === "auto" ? "bg-sky-100 text-sky-900" : "bg-violet-100 text-violet-900"}>{p.route.toUpperCase()}</Chip></td>
               <td className="px-3 py-2"><Chip title={p.gate_reason_text}>{p.gate_rule_ids[0]}</Chip></td>
+              <td className="px-3 py-2">{p.incident && p.incident.count > 1 ? <Chip className="bg-sky-100 text-sky-900" title={p.incident.title}>{p.incident.count} tickets</Chip> : "None"}</td>
               <td className="whitespace-nowrap px-3 py-2">{label(p.status)}</td>
               <td className="whitespace-nowrap px-3 py-2">{p.sla.due_at ? new Date(p.sla.due_at).toLocaleDateString("en-IN") : "None"}</td>
             </tr>
