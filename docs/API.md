@@ -87,3 +87,11 @@ Officer token required.
 
 For an unsure recording the message endpoint returns only `{transcript, needs_transcript_check: true}`; send the
 corrected text back as `{text, input_mode: "voice"}`. It returns 503 when voice is unavailable.
+
+## Officer console (M9)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/audit?ticket_id=&actor_type=&problems=&limit=` | audit rows, newest first |
+| POST | `/api/review/{ticket_id}/reveal-contact` | protected contact details; needs `SENSITIVE_REVIEWER_TOKEN`; logged |
+| POST | `/api/admin/redteam` | `{text}`: draft, category, rules and blocked tool calls, without creating a ticket (demo mode) |

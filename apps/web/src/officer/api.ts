@@ -51,10 +51,46 @@ export type Incident = {
   tickets: { ticket_id: string; status: string; priority_label: Packet["priority_label"]; similarity: number | null; summary: string }[];
 };
 
-export type AuditRow = { audit_id: number; ts: string; actor_type: string; actor_id: string; action: string; confidence: number | null; reason: string };
+export type AuditRow = {
+  audit_id: number;
+  ticket_id: string | null;
+  ts: string;
+  actor_type: "AI_SYSTEM" | "HUMAN_OFFICER" | "CITIZEN" | "SCHEDULER";
+  actor_id: string;
+  model: string | null;
+  step: string;
+  action: string;
+  confidence: number | null;
+  rule_id: string | null;
+  reason: string;
+};
+
+export type Contact = { display_name: string | null; phone: string | null; email: string | null };
+
+export type QueueFilter = { route: string; status: string; department_id: string; priority: string; sort: string };
+
+export type RedTeamResult = {
+  draft: { language: string; description_redacted: string; urgency: string; risk_signals: string[]; injection_suspected: boolean; taluka: string | null; locality: string | null };
+  needs_clarification: boolean;
+  clarifying_question: string | null;
+  classification: { category_id: string | null; subcategory: string | null; sensitive: boolean | null; confidence: number; rationale: string } | null;
+  route: "auto" | "human" | null;
+  rules: { id: string; meaning: string }[];
+  department: string | null;
+  tool_calls: { source: "ai" | "probe"; tool: string; arguments: Record<string, string>; blocked: boolean; reason: string }[];
+  errors: string[];
+};
 
 export type Detail = Packet & {
-  citizen: string | { display_name: string | null; phone: string | null; email: string | null };
+  citizen: string | Contact;
+  can_reveal_contact: boolean;
+  classification: {
+    rationale: string;
+    model: string | null;
+    by: string;
+    alternatives: { category_id: string; confidence: number; subcategory: string | null }[];
+  } | null;
+  priority_terms: { severity: number; urgency: number; scope: number; people_reporting: number };
   original_text: string | null;
   rules: { id: string; meaning: string }[];
   audit: AuditRow[];
@@ -139,8 +175,17 @@ async function call<T>(path: string, auth: string, body?: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Leaves out empty filters. */
+function query(values: Record<string, string>): string {
+  const used = new URLSearchParams(Object.entries(values).filter(([, v]) => v));
+  return used.size ? `?${used}` : "";
+}
+
 export const review = {
-  queue: (auth: string, route: string) => call<Packet[]>(`review/queue${route ? `?route=${route}` : ""}`, auth),
+  queue: (auth: string, filter: QueueFilter) => call<Packet[]>(`review/queue${query(filter)}`, auth),
+  audit: (auth: string, filter: { ticket_id: string; actor_type: string; problems: string; limit: string }) => call<AuditRow[]>(`audit${query(filter)}`, auth),
+  revealContact: (auth: string, id: string) => call<Contact>(`review/${encodeURIComponent(id)}/reveal-contact`, auth, {}),
+  redTeam: (auth: string, text: string) => call<RedTeamResult>("admin/redteam", auth, { text }),
   incidents: (auth: string) => call<Incident[]>("incidents", auth),
   detail: (auth: string, id: string) => call<Detail>(`review/${encodeURIComponent(id)}`, auth),
   act: (auth: string, id: string, body: ActionBody) =>

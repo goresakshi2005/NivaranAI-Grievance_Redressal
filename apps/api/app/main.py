@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from app import observability
 from app.config import settings
 from app.db.session import SessionLocal, apply_schema
-from app.routers import admin, grievances, incidents, intake, meta, review, sla, traces, webhooks
+from app.routers import admin, audit, grievances, incidents, intake, meta, review, sla, traces, webhooks
 from app.seed.embed_history import embed_missing_history, history_embedding_count
 from app.seed.load_csvs import load_all
 from app.services.sla_predictor import scheduled_run
@@ -58,6 +58,7 @@ app.include_router(admin.router)
 app.include_router(incidents.router)
 app.include_router(traces.router)
 app.include_router(sla.router)
+app.include_router(audit.router)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:

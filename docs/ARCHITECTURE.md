@@ -76,3 +76,9 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
 - `services/why_card.py`: facts from the database, AI wording checked in code, fixed text as fallback.
 - `services/stt.py`: ffmpeg to 16 kHz WAV, then Sarvam or faster-whisper.
 - `apps/web/src/citizen/Recorder.tsx`: microphone button, 30 seconds at most.
+
+## M9 (officer console, red team)
+
+- `services/redteam.py`: dry run of intake, classification and gate, then the policy check of each tool call.
+- `routers/audit.py`: global audit log. `routers/review.py`: roles, contact reveal, classification and priority details.
+- Officer pages: queue with filters, ticket packet, incidents, SLA board, traces, audit log, red team, category policy.

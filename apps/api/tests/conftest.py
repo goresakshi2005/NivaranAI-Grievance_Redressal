@@ -23,6 +23,7 @@ os.environ["SLA_JOB_INTERVAL_SECONDS"] = "0"  # tests run the predictor themselv
 os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""  # tests never send traces
 os.environ["SARVAM_API_KEY"] = ""
 os.environ["STT_PROVIDER"] = "sarvam"
+os.environ["OFFICER_API_TOKEN"], os.environ["SENSITIVE_REVIEWER_TOKEN"] = "officer-test", "reviewer-test"
 
 OPERATIONAL_TABLES = (
     "citizens, tickets, incidents, incident_links, audit_log, status_history, notifications, "

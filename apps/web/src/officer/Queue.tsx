@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePolling } from "../shared/usePolling";
-import { review } from "./api";
+import { review, type QueueFilter } from "./api";
+import QueueFilters from "./QueueFilters";
 import QueueTable from "./QueueTable";
 import TicketPanel from "./TicketPanel";
 import WithToken, { Alert, useRefusal } from "./WithToken";
@@ -10,22 +11,15 @@ export default function Queue() {
 }
 
 function SignedIn({ auth, onRefused }: { auth: string; onRefused: () => void }) {
-  const [route, setRoute] = useState("");
+  const [filter, setFilter] = useState<QueueFilter>({ route: "", status: "", department_id: "", priority: "", sort: "priority" });
   const [selected, setSelected] = useState<string | null>(null);
-  const queue = usePolling(`queue:${route}`, () => review.queue(auth, route));
+  const queue = usePolling(`queue:${JSON.stringify(filter)}`, () => review.queue(auth, filter));
   const detail = usePolling(selected, () => review.detail(auth, selected!));
   const unauthorized = useRefusal(queue.error, onRefused);
 
   return (
     <div className="space-y-4">
-      <label className="block text-sm">
-        Route{" "}
-        <select className="rounded border border-slate-300 bg-white px-2 py-1" value={route} onChange={(e) => setRoute(e.target.value)}>
-          <option value="">All</option>
-          <option value="human">Human</option>
-          <option value="auto">Auto</option>
-        </select>
-      </label>
+      <QueueFilters filter={filter} onChange={setFilter} />
       {(queue.error !== null || detail.error !== null) && !unauthorized && <Alert>Could not load. Trying again.</Alert>}
       {detail.data && detail.data.ticket_id === selected && (
         <TicketPanel

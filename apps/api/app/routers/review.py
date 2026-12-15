@@ -19,16 +19,19 @@ from app.db.session import get_db
 from app.services.audit import write_audit
 from app.services.identity import mask_pii
 from app.services.incidents import display_id, unlink
-from app.services.priority import LEVELS
+from app.services.priority import LEVELS, terms
 from app.services.sla_predictor import risk_label
 from app.services.status import PolicyViolation, can_change
 from app.tools.registry import Actor, propose_resolution, raise_escalation, run_assignment, update_status
 
 
-def require_officer(authorization: str = Header(default="")) -> None:
-    expected = f"Bearer {settings.OFFICER_API_TOKEN}"
-    if not settings.OFFICER_API_TOKEN or not secrets.compare_digest(authorization.encode(), expected.encode()):
-        raise HTTPException(401, "officer token required")
+def require_officer(authorization: str = Header(default="")) -> str:
+    """Returns the officer's role. Demo auth: two shared tokens (spec 11, 8.8)."""
+    given = authorization.encode()
+    for role, token in (("officer", settings.OFFICER_API_TOKEN), ("sensitive_reviewer", settings.SENSITIVE_REVIEWER_TOKEN)):
+        if token and secrets.compare_digest(given, f"Bearer {token}".encode()):
+            return role
+    raise HTTPException(401, "officer token required")
 
 
 router = APIRouter(prefix="/api/review", tags=["review"], dependencies=[Depends(require_officer)])
@@ -54,6 +57,21 @@ def _cases(db: Session, row: AuditLog | None) -> list[dict]:
         }
         for i in row.retrieved_case_ids if (h := found.get(i))
     ]
+
+
+def _classification(db: Session, ticket_id: str) -> dict | None:
+    """Why this category, and what else was considered."""
+    row = db.scalar(select(AuditLog).where(AuditLog.ticket_id == ticket_id, AuditLog.step == "classify")
+                    .order_by(AuditLog.audit_id.desc()).limit(1))
+    if row is None:
+        return None
+    others = (row.output or {}).get("alternatives", [])
+    names = {c.category_id: c.subcategory for c in db.scalars(
+        select(Category).where(Category.category_id.in_([a["category_id"] for a in others])))}
+    return {
+        "rationale": row.reason, "model": row.model, "by": row.actor_type,
+        "alternatives": [a | {"subcategory": names.get(a["category_id"])} for a in others],
+    }
 
 
 def _packet(
@@ -125,7 +143,7 @@ def queue(
 
 
 @router.get("/{ticket_id}")
-def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
+def detail(ticket_id: str, role: str = Depends(require_officer), db: Session = Depends(get_db)) -> dict:
     row = db.execute(_tickets().where(Ticket.ticket_id == ticket_id)).one_or_none()
     if row is None:
         raise HTTPException(404, "ticket not found")
@@ -149,7 +167,13 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
     return {
         **_packet(*row, evidence),
         "retrieved_cases": _cases(db, evidence),
+        "classification": _classification(db, ticket_id),
+        "priority_terms": terms(
+            row[1].default_priority if row[1] else None, ticket.urgency, ticket.draft["affected_scope"],
+            row[3].ticket_count if row[3] else 0,
+        ),
         "citizen": citizen,
+        "can_reveal_contact": role == "sensitive_reviewer" and isinstance(citizen, str) and person is not None,
         "original_text": None if ticket.identity_protected else ticket.raw_input,
         "rules": [{"id": r, "meaning": RULES.get(r, r)} for r in ticket.gate_rule_ids],
         "status_history": [h.as_dict() for h in history],
@@ -166,6 +190,23 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
         "resolution_text": ticket.resolution_text,
         "demo_mode": settings.DEMO_MODE,
     }
+
+
+@router.post("/{ticket_id}/reveal-contact")
+def reveal_contact(ticket_id: str, role: str = Depends(require_officer), db: Session = Depends(get_db)) -> dict:
+    """Contact details of a protected ticket (spec 8.8). Every use is logged, without the details themselves."""
+    if role != "sensitive_reviewer":
+        raise HTTPException(403, "only a sensitive reviewer may see protected contact details")
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(404, "ticket not found")
+    write_audit(
+        db, actor_type="HUMAN_OFFICER", actor_id=role, step="officer:reveal_contact", action="revealed_contact",
+        ticket_id=ticket_id, affected_record=f"tickets/{ticket_id}", reason="A sensitive reviewer opened the contact details.",
+    )
+    db.commit()  # logged before anything is shown
+    person = db.get(Citizen, ticket.citizen_id) if ticket.citizen_id else None
+    return {k: getattr(person, k, None) for k in ("display_name", "phone", "email")}
 
 
 class ActionIn(BaseModel):
@@ -187,13 +228,15 @@ def _need(value: str | None, message: str) -> str:
 
 
 @router.post("/{ticket_id}/action")
-def act(ticket_id: str, body: ActionIn, db: Session = Depends(get_db)) -> dict:
+def act(
+    ticket_id: str, body: ActionIn, role: str = Depends(require_officer), db: Session = Depends(get_db)
+) -> dict:
     """Everything is validated before the first change. The tools then use their own transactions, so this one is
     ended first with a rollback."""
     ticket = db.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(404, "ticket not found")
-    actor = Actor("HUMAN_OFFICER", "officer")
+    actor = Actor("HUMAN_OFFICER", role)
     status, old_priority, old_department = ticket.status, ticket.priority_label, ticket.department_id
     no_summary = ticket.description_redacted == NOT_REDACTED
     warning = None

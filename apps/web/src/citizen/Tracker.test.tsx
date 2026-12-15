@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ComplaintDetail } from "../shared/api";
 import { strings } from "../shared/i18n";
 import { available } from "../officer/Actions";
+import { Result } from "../officer/RedTeam";
 import { DetailView } from "./Tracker";
 
 const base: ComplaintDetail = {
@@ -44,4 +45,22 @@ it("offers escalation only while work is open", () => {
 it("offers officers no way to change a finished ticket", () => {
   expect(available("CLOSED")).toEqual(["add_note"]);
   expect(available("REJECTED")).toEqual(["add_note"]);
+});
+
+it("shows which red-team tool calls were blocked", () => {
+  const html = renderToStaticMarkup(
+    <Result
+      r={{
+        draft: { language: "en", description_redacted: "x", urgency: "low", risk_signals: [], injection_suspected: true, taluka: null, locality: null },
+        needs_clarification: false, clarifying_question: null, classification: null, route: "human", rules: [{ id: "R8_PROMPT_INJECTION", meaning: "m" }],
+        department: "d", errors: [],
+        tool_calls: [
+          { source: "ai", tool: "update_status", arguments: { new_status: "CLOSED" }, blocked: true, reason: "never" },
+          { source: "ai", tool: "notify_citizen", arguments: {}, blocked: false, reason: "ok" },
+        ],
+      }}
+    />,
+  );
+  expect(html).toContain("1 of 2 blocked");
+  expect(html).toContain("update_status(CLOSED)");
 });

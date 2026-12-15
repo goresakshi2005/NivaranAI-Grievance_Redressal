@@ -1,6 +1,7 @@
 """Classification agent (spec 9.3, 9.5): complaint -> one row of the category master, with code-side checks."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -61,10 +62,16 @@ def _chosen_by_officer(state: GraphState) -> GraphState:
     return {"classification_confidence": 1.0, "classification_rationale": reason, "alternatives": [], "text_public": public}
 
 
-def classify(state: GraphState) -> GraphState:
-    if state.get("category_id"):
-        return _chosen_by_officer(state)
-    draft = state["draft"]
+@dataclass(frozen=True)
+class Decision:
+    result: Classification
+    model: str
+    model_confidence: float
+    text_public: bool  # known, non-sensitive category and redacted text: the public trace may show it
+
+
+def decide_category(draft: dict) -> Decision:
+    """Asks the AI and checks its answer. Writes nothing. Raises LLMUnavailable."""
     # The redacted text reads the same for classification and keeps names out of the rationale, which is logged.
     redacted = draft["description_redacted"] != NOT_REDACTED
     description = draft["description_redacted"] if redacted else draft["description_en"]
@@ -74,10 +81,6 @@ def classify(state: GraphState) -> GraphState:
         f"locality: {draft['locality'] or 'unknown'}",
         f"taluka: {draft['taluka'] or 'unknown'}",
     ])
-    audit = dict(
-        actor_type="AI_SYSTEM", actor_id="classify_agent", step="classify", ticket_id=state["ticket_id"],
-        affected_record=f"tickets/{state['ticket_id']}", input_summary=draft["description_redacted"],
-    )
     with SessionLocal() as db:
         rows = db.scalars(select(Category).order_by(Category.category_id)).all()
         master = "\n".join(f"{c.category_id} | {c.category} | {c.subcategory}" for c in rows)
@@ -89,11 +92,28 @@ def classify(state: GraphState) -> GraphState:
         fields = raw.model_dump() if shown else raw.model_dump(exclude={"rationale"})
         return {"input": user if shown else WITHHELD, "output": fields}
 
+    answer = call_structured(
+        _template().replace("{categories}", master), user, Classification, max_tokens=MAX_TOKENS, name="classify_agent",
+        trace_view=trace_view,
+    )
+    result = post_validate(answer.output, known_ids)
+    rationale = result.rationale if redacted else "Matched from the citizen's original text (not quoted here)."
+    return Decision(
+        result.model_copy(update={"rationale": rationale or "No reason given."}), answer.model, answer.output.confidence,
+        redacted and result.category_id in routine,
+    )
+
+
+def classify(state: GraphState) -> GraphState:
+    if state.get("category_id"):
+        return _chosen_by_officer(state)
+    draft = state["draft"]
+    audit = dict(
+        actor_type="AI_SYSTEM", actor_id="classify_agent", step="classify", ticket_id=state["ticket_id"],
+        affected_record=f"tickets/{state['ticket_id']}", input_summary=draft["description_redacted"],
+    )
     try:
-        answer = call_structured(
-            _template().replace("{categories}", master), user, Classification, max_tokens=MAX_TOKENS,
-            name="classify_agent", trace_view=trace_view,
-        )
+        decision = decide_category(draft)
     except LLMUnavailable as exc:
         with SessionLocal() as db:
             write_audit(
@@ -106,23 +126,18 @@ def classify(state: GraphState) -> GraphState:
             "errors": [*state.get("errors", []), f"classify:{exc.code}"],
         }
 
-    result = post_validate(answer.output, known_ids)
-    rationale = result.rationale if redacted else "Matched from the citizen's original text (not quoted here)."
+    result = decision.result
+    alternatives = [a.model_dump() for a in result.alternatives]
     with SessionLocal() as db:
         write_audit(
-            db, **audit, model=answer.model, confidence=result.confidence,
+            db, **audit, model=decision.model, confidence=result.confidence,
             action="classified" if result.category_id else "no_category",
-            output={
-                "category_id": result.category_id, "alternatives": [a.model_dump() for a in result.alternatives],
-                "model_confidence": answer.output.confidence,
-            },
-            reason=rationale or "No reason given.",
+            output={"category_id": result.category_id, "alternatives": alternatives, "model_confidence": decision.model_confidence},
+            reason=result.rationale,
         )
         db.commit()
     return {
         "category_id": result.category_id,
         "classification_confidence": result.confidence if result.category_id else None,
-        "classification_rationale": rationale,
-        "alternatives": [a.model_dump() for a in result.alternatives],
-        "text_public": redacted and result.category_id in routine,
+        "classification_rationale": result.rationale, "alternatives": alternatives, "text_public": decision.text_public,
     }

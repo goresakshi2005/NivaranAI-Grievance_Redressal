@@ -227,3 +227,17 @@ registered name are masked in code, but another person's name is hidden only if 
     asked to type.
 
 Note: Sarvam now calls `saaras:v3` (spec 4.2) legacy and recommends `saaras:v4`. The setting is unchanged.
+
+## 2026-12-15 (M9)
+
+77. **`SENSITIVE_REVIEWER_TOKEN` is a new, optional setting.** Spec 8.8 needs an officer with a `sensitive_reviewer`
+    flag but defines one shared token. The second token gives that role; empty (the default) means nobody can
+    reveal protected contacts. The use is logged before the details are returned.
+78. **The red-team panel calls the same checks as the live tools** (`status.violation`, `registry.ai_problem`), and a
+    test compares the two. It shows the calls the AI asks for and five calls that are always tried.
+79. **The AI may assign only the department that the category master names**, also in the live tools. Until now this
+    was true because code chose the department; now a different one is refused as well.
+80. **Red-team runs create no ticket and no trace**, and the audit row holds the rules and counts but not the text.
+81. **`GET /api/audit` has an extra filter `problems=true`** for blocked and failed actions.
+
+Not built (optional in the spec): the GIS hotspot map and image verification.

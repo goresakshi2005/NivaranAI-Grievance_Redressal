@@ -30,6 +30,11 @@ export function TraceAnchor({ url, label: name }: { url: string; label: string }
   return <a className="text-teal-800 underline" href={url} target="_blank" rel="noreferrer" aria-label={name}>Open</a>;
 }
 
+function age(created: string): string {
+  const hours = (Date.now() - new Date(created).getTime()) / 3_600_000;
+  return hours < 1 ? "just now" : hours < 48 ? `${Math.floor(hours)} h ago` : `${Math.floor(hours / 24)} days ago`;
+}
+
 export const label = (code: string) => code.toLowerCase().replaceAll("_", " ");
 
 type Props = { tickets: Packet[]; selected: string | null; onSelect: (id: string) => void };
@@ -42,7 +47,7 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
       <table className="w-full text-left text-sm">
         <thead className="bg-slate-100 text-slate-700">
           <tr>
-            {["Ticket", "Priority", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due", "Delay risk", "Trace"].map((h) => (
+            {["Ticket", "Filed", "Priority", "Mood", "Category", "Proposed department", "Place", "AI confidence", "Route", "Main rule", "Incident", "Status", "Due", "Delay risk", "Trace"].map((h) => (
               <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>
             ))}
           </tr>
@@ -53,7 +58,9 @@ export default function QueueTable({ tickets, selected, onSelect }: Props) {
               <td className="px-3 py-2">
                 <button className="whitespace-nowrap font-medium text-teal-800 underline" onClick={() => onSelect(p.ticket_id)}>{p.ticket_id}</button>
               </td>
+              <td className="whitespace-nowrap px-3 py-2">{age(p.created_at)}</td>
               <td className="px-3 py-2"><Chip className={PRIORITY[p.priority_label]} title={`Score ${p.priority_score}`}>{p.priority_label}</Chip></td>
+              <td className="px-3 py-2">{p.summary.startsWith("[Not processed") ? "Not assessed" : p.sentiment}</td>
               <td className="px-3 py-2">{p.category ? p.category.subcategory : "Not classified"}</td>
               <td className="px-3 py-2">{p.department?.name ?? "None"}</td>
               <td className="px-3 py-2">{[p.locality, p.taluka].filter(Boolean).join(", ") || "Unknown"}</td>

@@ -75,8 +75,17 @@ def _ticket(db: Session, ticket_id: str) -> tuple[Ticket, Category | None]:
     return ticket, db.get(Category, ticket.category_id) if ticket.category_id else None
 
 
-def _allow(actor: Actor, tool: str, ticket: Ticket, category: Category | None) -> None:
-    problem = ai_lane_problem(ticket, category) if actor.type == "AI_SYSTEM" else None
+def ai_problem(ticket: Ticket, category: Category | None, department_id: str | None = None) -> str | None:
+    """Why the AI may not assign or contact a department for this ticket, or None. Also used by the red-team panel."""
+    if problem := ai_lane_problem(ticket, category):
+        return problem
+    if department_id and department_id != category.responsible_department_id:
+        return "The AI may only use the department that the category master names."
+    return None
+
+
+def _allow(actor: Actor, tool: str, ticket: Ticket, category: Category | None, department_id: str | None = None) -> None:
+    problem = ai_problem(ticket, category, department_id) if actor.type == "AI_SYSTEM" else None
     if problem:
         with SessionLocal() as log_db:  # survives the caller's rollback
             _audit(log_db, actor, tool, ticket.ticket_id, f"{tool}:blocked", problem)
@@ -95,7 +104,7 @@ def default_assignee(db: Session, department: Department) -> str:
 def assign_department(ticket_id: str, department_id: str, assignee: str | None, actor: Actor) -> dict:
     with SessionLocal() as db:
         ticket, category = _ticket(db, ticket_id)
-        _allow(actor, "assign_department", ticket, category)
+        _allow(actor, "assign_department", ticket, category, department_id)
         department = db.get(Department, department_id)
         if department is None:
             raise ToolError(f"unknown department {department_id}")
@@ -152,7 +161,7 @@ def fire_webhook(
     `escalation` carries level, risk_score and reason, and may name another department."""
     with SessionLocal() as db:
         ticket, category = _ticket(db, ticket_id)
-        _allow(actor, "fire_webhook", ticket, category)
+        _allow(actor, "fire_webhook", ticket, category, department_id)
         department_id = department_id or ticket.department_id
         department = db.get(Department, department_id) if department_id else None
         if department is None:

@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     # --- demo ---
     DEMO_MODE: bool = True
     OFFICER_API_TOKEN: str = "change-me"
+    SENSITIVE_REVIEWER_TOKEN: str = ""  # officer who may reveal protected contacts; empty = nobody
 
 
 settings = Settings()

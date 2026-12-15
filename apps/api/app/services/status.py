@@ -46,7 +46,8 @@ def can_change(from_status: str, to_status: str) -> bool:
     return to_status in TRANSITIONS.get(from_status, set())
 
 
-def _violation(ticket: Ticket, category: Category | None, new_status: str, actor_type: str) -> str | None:
+def violation(ticket: Ticket, category: Category | None, new_status: str, actor_type: str) -> str | None:
+    """Why this change is forbidden, or None. Changes nothing, so the red-team panel uses it as well."""
     if actor_type == "AI_SYSTEM" and new_status != "UNDER_REVIEW":
         if new_status not in ("ASSIGNED", "RESOLVED_PENDING_CONFIRMATION"):
             return f"The AI may never set {new_status}."
@@ -84,7 +85,7 @@ def set_status(
         actor_type=actor_type, actor_id=actor_id, step="tool:update_status", ticket_id=ticket_id, rule_id=rule_id,
         affected_record=f"tickets/{ticket_id}", output={"from": old_status, "to": new_status},
     )
-    problem = _violation(ticket, category, new_status, actor_type)
+    problem = violation(ticket, category, new_status, actor_type)
     if problem:
         with SessionLocal() as log_db:
             write_audit(log_db, **audit, action="update_status:blocked", reason=problem)
