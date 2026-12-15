@@ -6,6 +6,7 @@ from math import log2
 LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 URGENCY = {"high": 3, "medium": 2, "low": 1}
 SCOPE = {"individual": 0, "street": 1, "locality": 2, "village_or_ward": 3}
+CRITICAL_FROM = 50  # the spec says 45, which made half of all tickets CRITICAL (docs/DECISIONS.md #96)
 UNCLASSIFIED = "MEDIUM"  # used only while a ticket has no category (docs/DECISIONS.md #24)
 
 
@@ -21,7 +22,7 @@ def terms(default_priority: str | None, urgency: str, affected_scope: str, incid
 def priority(default_priority: str | None, urgency: str, affected_scope: str, incident_count: int = 0) -> tuple[float, str]:
     floor = default_priority or UNCLASSIFIED
     score = sum(terms(default_priority, urgency, affected_scope, incident_count).values())
-    label = "CRITICAL" if score >= 45 else "HIGH" if score >= 32 else "MEDIUM" if score >= 20 else "LOW"
+    label = "CRITICAL" if score >= CRITICAL_FROM else "HIGH" if score >= 32 else "MEDIUM" if score >= 20 else "LOW"
     return round(score, 2), max(label, floor, key=LEVELS.index)
 
 

@@ -122,8 +122,7 @@ model's thinking counts towards it. A cut-off answer is treated as R7, so nothin
     tickets start as `human`, so one whose processing crashes is still visible.
 38. **Officer actions (`POST /api/review/{id}/action`) come with the M4 tools.** M3's queue is read-only.
 
-**Open question: scenario A priority.** Spec 16 expects HIGH, but the formula in spec 8.5 gives a high-urgency,
-street-wide C001 pothole 10*3 + 4*3 + 3*1 = 45, which is the CRITICAL cut-off. The code follows the formula.
+**Scenario A priority:** the spec contradicts itself here; settled in #96.
 
 ## 2026-12-15 (M4)
 
@@ -282,3 +281,8 @@ Not built (optional in the spec): the GIS hotspot map and image verification.
 
 Seen but not changed: the model reports 0.95 confidence almost every time, so rule R4 rarely fires, and the urgency of
 scenario A varies between medium and high.
+
+96. **CRITICAL starts at 50 points, not 45** (deviation from spec 8.5, decided by the team). With 45, 8 of 15 demo tickets were
+    CRITICAL in the first real run, so the sensitive ones did not stand out. It also settles a contradiction: spec 16
+    expects HIGH for scenario A, while the spec's formula gives it 45 to 48 points. A label still never drops below the
+    category's own level. This replaces the note in #85.

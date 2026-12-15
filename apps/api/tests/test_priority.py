@@ -5,7 +5,10 @@ from app.services.priority import LEVELS, priority
 
 
 def test_formula_values():
-    assert priority("HIGH", "high", "street") == (45.0, "CRITICAL")
+    assert priority("HIGH", "high", "street") == (45.0, "HIGH")  # scenario A, as spec 16 expects
+    assert priority("HIGH", "high", "street", 1) == (48.0, "HIGH")
+    assert priority("HIGH", "high", "village_or_ward") == (51.0, "CRITICAL")
+    assert priority("CRITICAL", "high", "individual") == (52.0, "CRITICAL")  # scenario B
     assert priority("MEDIUM", "low", "individual") == (24.0, "MEDIUM")
     assert priority("LOW", "low", "individual") == (14.0, "LOW")
 

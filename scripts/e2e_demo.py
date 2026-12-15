@@ -44,7 +44,7 @@ def scenario_a(demo: Demo) -> None:
     check("category C001 with confidence 0.85 or more", category(p) == "C001" and (p["confidence"] or 0) >= 0.85, (category(p), p["confidence"]))
     check("rule R_AUTO_OK", p["gate_rule_ids"] == ["R_AUTO_OK"], p["gate_rule_ids"])
     check("assigned to D001", p["status"] == "ASSIGNED" and p["department"]["id"] == "D001", (p["status"], p["department"]))
-    # The spec expects HIGH, but its own formula can give CRITICAL here (docs/DECISIONS.md, open question under M3).
+    # CRITICAL only if several other potholes were already reported there.
     check("priority HIGH or above", p["priority_label"] in ("HIGH", "CRITICAL"), p["priority_label"])
     check("work order delivered to MOCK-WEBHOOK-D001",
           any(w["mock_webhook_id"] == "MOCK-WEBHOOK-D001" and w["response_code"] == 200 for w in p["webhooks"]), p["webhooks"])
