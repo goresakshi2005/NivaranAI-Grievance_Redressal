@@ -46,7 +46,8 @@ def decide_and_act(state: GraphState) -> GraphState:
         # No webhook and no assignment in the human lane.
         update_status(ticket_id, "UNDER_REVIEW", actor, why, rule_id=rules[0])
         actions, reason = ["update_status"], f"Sent to an officer. {why}"
-    if route == "human" and safely_notify(ticket_id, "TICKET_RECEIVED_UNDER_REVIEW", actor):
+    received = "TICKET_REOPENED" if state.get("entry") == "dispute" else "TICKET_RECEIVED_UNDER_REVIEW"
+    if route == "human" and safely_notify(ticket_id, received, actor):
         actions.append("notify_citizen")
 
     for linked in state.get("newly_linked", []):

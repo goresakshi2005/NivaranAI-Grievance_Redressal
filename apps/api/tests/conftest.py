@@ -21,6 +21,8 @@ os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["SLA_JOB_INTERVAL_SECONDS"] = "0"  # tests run the predictor themselves
 os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""  # tests never send traces
+os.environ["SARVAM_API_KEY"] = ""
+os.environ["STT_PROVIDER"] = "sarvam"
 
 OPERATIONAL_TABLES = (
     "citizens, tickets, incidents, incident_links, audit_log, status_history, notifications, "
@@ -71,6 +73,7 @@ def fake_llm(monkeypatch) -> Callable:
     one, classification fails as if the AI were down. Evidence replies are optional too and default to a
     plain summary."""
     from app.agents.nodes import case_memory, classify, intake
+    from app.services import why_card
     from app.agents.schemas import Classification, EvidenceSummary
     from app.services.llm import LLMResult, LLMUnavailable
 
@@ -94,6 +97,7 @@ def fake_llm(monkeypatch) -> Callable:
         monkeypatch.setattr(intake, "call_structured", call)
         monkeypatch.setattr(classify, "call_structured", call)
         monkeypatch.setattr(case_memory, "call_structured", call)
+        monkeypatch.setattr(why_card, "call_structured", call)
         return calls
 
     return install
@@ -145,6 +149,12 @@ def file_ticket(client, fake_llm, db) -> Callable:
 
         def department_completes(self):
             return client.post("/api/admin/simulate/department-complete", json={"ticket_id": self.id}, headers=officer)
+
+        def dispute(self, reason="The road is still broken."):
+            return client.post(f"/api/grievances/{self.id}/dispute", json={"reason_text": reason}, headers=self.headers)
+
+        def why(self):
+            return client.get(f"/api/grievances/{self.id}/why", headers=self.headers)
 
         def confirm(self):
             return client.post(f"/api/grievances/{self.id}/confirm", headers=self.headers)

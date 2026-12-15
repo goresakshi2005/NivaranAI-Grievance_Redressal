@@ -135,10 +135,11 @@ def current_trace_id() -> str | None:
 
 @contextmanager
 def trace(
-    seed: str, name: str, *, session_id: str | None = None, input: Any = None, trace_name: str = TRACE_NAME
+    seed: str, name: str, *, session_id: str | None = None, input: Any = None, trace_name: str = TRACE_NAME,
+    trace_id: str | None = None,
 ) -> Iterator[Observation]:
-    """Opens (or continues) the trace that belongs to `seed`."""
-    trace_id = trace_id_for(seed)
+    """Opens (or continues) the trace that belongs to `seed`, or the given one."""
+    trace_id = (trace_id or trace_id_for(seed)) if _client else None
     if trace_id is None:
         yield Observation()
         return

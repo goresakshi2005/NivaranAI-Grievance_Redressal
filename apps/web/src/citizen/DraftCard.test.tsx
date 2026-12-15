@@ -6,6 +6,7 @@ import DraftCard from "./DraftCard";
 
 const reply: MessageReply = {
   transcript: "x",
+  needs_transcript_check: false,
   draft: {
     language: "mr", description_original: "खड्डा", category_guess: "Pothole", taluka: "Nanded", locality: "Vazirabad",
     urgency: "high", confirmation_summary: "",

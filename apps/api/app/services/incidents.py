@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog, Category, Incident, IncidentLink, Ticket
 from app.services.audit import write_audit
-from app.services.priority import priority
+from app.services.priority import priority, raise_label
 
 FINISHED = ("CLOSED", "REJECTED")
 
@@ -29,7 +29,7 @@ def apply_priority(db: Session, ticket: Ticket) -> tuple[float, str]:
     overridden = db.scalar(select(AuditLog.audit_id).where(
         AuditLog.ticket_id == ticket.ticket_id, AuditLog.step == "officer:set_priority").limit(1))
     if not overridden:
-        ticket.priority_label = label
+        ticket.priority_label = raise_label(label, ticket.dispute_count)
     return score, ticket.priority_label
 
 

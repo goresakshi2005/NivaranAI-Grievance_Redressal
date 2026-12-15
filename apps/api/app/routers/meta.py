@@ -9,6 +9,7 @@ from app import observability
 from app.config import settings
 from app.db.models import Category, CategoryStats, Department, History
 from app.db.session import db_ping, get_db
+from app.services import stt
 from app.services.embeddings import embed_text
 
 router = APIRouter(prefix="/api", tags=["reference"])
@@ -70,16 +71,10 @@ def health() -> dict:
     is set; `langfuse` shows whether its server accepted the keys."""
     db_ok = db_ping()
     llm = "ok" if settings.ANTHROPIC_API_KEY else "disabled"
-    if settings.STT_PROVIDER == "disabled":
-        stt = "disabled"
-    elif settings.STT_PROVIDER == "sarvam":
-        stt = "ok" if settings.SARVAM_API_KEY else "disabled"
-    else:
-        stt = "ok"
     return {
         "status": "ok" if db_ok else "degraded",
         "db": "ok" if db_ok else "error",
         "llm": llm,
-        "stt": stt,
+        "stt": stt.status(),
         "langfuse": observability.health(),
     }

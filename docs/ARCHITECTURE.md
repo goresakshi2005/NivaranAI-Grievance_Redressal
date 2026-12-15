@@ -69,3 +69,10 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
   `SLA_JOB_INTERVAL_SECONDS` (0 = off) and by `POST /api/sla/run`.
 - `tools/registry.py: raise_escalation` re-checks the level under a row lock, so parallel runs escalate once.
 - `routers/sla.py`: board, run, coordination case.
+
+## M8 (dispute, why-card, voice)
+
+- `agents/graph.py: run_dispute`: policy_gate (R6), case_memory, dedup, decide_and_act for a disputed ticket.
+- `services/why_card.py`: facts from the database, AI wording checked in code, fixed text as fallback.
+- `services/stt.py`: ffmpeg to 16 kHz WAV, then Sarvam or faster-whisper.
+- `apps/web/src/citizen/Recorder.tsx`: microphone button, 30 seconds at most.

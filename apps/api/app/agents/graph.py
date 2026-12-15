@@ -12,10 +12,11 @@ from app.agents.nodes.case_memory import case_memory
 from app.agents.nodes.classify import classify
 from app.agents.nodes.decide_and_act import decide_and_act
 from app.agents.nodes.dedup import dedup
+from app.agents.nodes.intake import NOT_REDACTED
 from app.agents.nodes.policy_gate import policy_gate
 from app.agents.state import GraphState
 from app.agents.trace_view import NODE_TYPES, node_input, node_output
-from app.db.models import Ticket
+from app.db.models import Category, Ticket
 from app.db.session import SessionLocal
 from app.observability import flush, label_trace, observe, trace, trace_id_for, trace_url
 from app.services.incidents import display_id
@@ -60,6 +61,50 @@ def build_graph(nodes: tuple[Node, ...] = (classify, policy_gate, case_memory, d
 
 
 GRAPH = build_graph()
+# A disputed ticket keeps its category (spec 9.2).
+DISPUTE_GRAPH = build_graph((policy_gate, case_memory, dedup, decide_and_act))
+
+
+def _outcome(ticket: Ticket) -> dict:
+    return {"status": ticket.status, "route": ticket.route, "rules": ticket.gate_rule_ids, "priority": ticket.priority_label,
+            "department_id": ticket.department_id}
+
+
+def _label(ticket: Ticket, entry: str) -> None:
+    label_trace(
+        tags=[f"route:{ticket.route}", f"rule:{ticket.gate_rule_ids[0]}", f"lang:{ticket.language}", f"entry:{entry}"],
+        metadata={
+            "category_id": ticket.category_id, "department_id": ticket.department_id, "priority": ticket.priority_label,
+            "incident": ticket.incident_id and display_id(ticket.incident_id),
+        },
+    )
+
+
+def run_dispute(ticket_id: str) -> GraphState:
+    """The citizen disputed the resolution: gate (R6), evidence and duplicates again, then an officer. It continues the
+    ticket's own trace. If this crashes the ticket stays REOPENED and visible in the queue."""
+    with SessionLocal() as db:
+        ticket = db.get(Ticket, ticket_id)
+        category = db.get(Category, ticket.category_id) if ticket.category_id else None
+        state: GraphState = {
+            "ticket_id": ticket_id, "entry": "dispute", "draft": ticket.draft, "errors": [], "category_id": ticket.category_id,
+            "classification_confidence": None if ticket.classification_confidence is None else float(ticket.classification_confidence),
+            "text_public": bool(category and not (category.sensitive or category.identity_hiding))
+            and ticket.description_redacted != NOT_REDACTED,
+        }
+        trace_id, count = ticket.langfuse_trace_id, ticket.dispute_count
+    with trace(
+        f"{ticket_id}:dispute:{count}", "dispute-run", session_id=ticket_id, trace_id=trace_id,
+        input={"ticket_id": ticket_id, "dispute_number": count},
+    ) as root:
+        state = DISPUTE_GRAPH.invoke(state)
+        with SessionLocal() as db:
+            ticket = db.get(Ticket, ticket_id)
+            root.update(output=_outcome(ticket))
+            _label(ticket, "dispute")
+    flush()
+    log.info("dispute %s: rules=%s errors=%s", ticket_id, state.get("gate_rule_ids"), state["errors"])
+    return state
 
 
 def run_ticket(ticket_id: str, trace_seed: str | None = None, category_id: str | None = None) -> GraphState:
@@ -83,18 +128,8 @@ def run_ticket(ticket_id: str, trace_seed: str | None = None, category_id: str |
         state = GRAPH.invoke(start)
         with SessionLocal() as db:
             ticket = db.get(Ticket, ticket_id)
-            rules, incident = ticket.gate_rule_ids, ticket.incident_id
-            root.update(output={
-                "status": ticket.status, "route": ticket.route, "rules": rules, "priority": ticket.priority_label,
-                "department_id": ticket.department_id,
-            })
-            label_trace(
-                tags=[f"route:{ticket.route}", f"rule:{rules[0]}", f"lang:{language}", "entry:new"],
-                metadata={
-                    "category_id": ticket.category_id, "department_id": ticket.department_id,
-                    "priority": ticket.priority_label, "incident": incident and display_id(incident),
-                },
-            )
+            root.update(output=_outcome(ticket))
+            _label(ticket, "new")
     flush()
-    log.info("ticket %s: route=%s rules=%s errors=%s", ticket_id, state.get("route"), rules, state["errors"])
+    log.info("ticket %s: route=%s rules=%s errors=%s", ticket_id, state.get("route"), state.get("gate_rule_ids"), state["errors"])
     return state

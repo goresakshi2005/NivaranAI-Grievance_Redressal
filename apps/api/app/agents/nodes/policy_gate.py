@@ -88,6 +88,8 @@ def policy_gate(state: GraphState) -> GraphState:
             "assignee": handling.default_assignee if handling else None,
             "sla_days": handling.sla_days if handling else None,
         }
+        if state.get("entry") == "dispute" and ticket.department_id:
+            result["department_id"] = ticket.department_id  # it may be an officer's choice; do not overrule it
         ticket.category_id = category.category_id if category else None
         ticket.classification_confidence = state.get("classification_confidence")
         ticket.route = gate.route

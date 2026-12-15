@@ -13,10 +13,11 @@ from app.agents.nodes.intake import NOT_REDACTED
 from app.agents.nodes.policy_gate import RULES
 from app.config import settings
 from app.db.models import (
-    AuditLog, Category, Citizen, Department, Escalation, History, Incident, Notification, StatusHistory, Ticket, WebhookDelivery,
+    AuditLog, Category, Citizen, Department, Dispute, Escalation, History, Incident, Notification, StatusHistory, Ticket, WebhookDelivery,
 )
 from app.db.session import get_db
 from app.services.audit import write_audit
+from app.services.identity import mask_pii
 from app.services.incidents import display_id, unlink
 from app.services.priority import LEVELS
 from app.services.sla_predictor import risk_label
@@ -130,17 +131,19 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(404, "ticket not found")
     ticket: Ticket = row[0]
     evidence = _evidence(db, [ticket_id]).get(ticket_id)
+    person = db.get(Citizen, ticket.citizen_id) if ticket.citizen_id else None
     # Contact details are shown only once the category is known not to require identity hiding.
     if ticket.identity_protected:
         citizen: dict | str = "protected (identity-hiding category)"
     elif ticket.category_id is None:
         citizen = "hidden (no category yet, so it may be sensitive)"
     else:
-        person = db.get(Citizen, ticket.citizen_id) if ticket.citizen_id else None
         citizen = {k: getattr(person, k, None) for k in ("display_name", "phone", "email")}
     history = db.scalars(select(StatusHistory).where(StatusHistory.ticket_id == ticket_id).order_by(StatusHistory.id))
     audit = db.scalars(select(AuditLog).where(AuditLog.ticket_id == ticket_id).order_by(AuditLog.audit_id))
     sent = db.scalars(select(Notification).where(Notification.ticket_id == ticket_id).order_by(Notification.id))
+    disputes = db.scalars(select(Dispute).where(Dispute.ticket_id == ticket_id).order_by(Dispute.id)).all()
+    names = (person.display_name,) if person else ()
     raised = db.scalars(select(Escalation).where(Escalation.ticket_id == ticket_id).order_by(Escalation.id))
     deliveries = db.scalars(select(WebhookDelivery).where(WebhookDelivery.ticket_id == ticket_id).order_by(WebhookDelivery.id))
     return {
@@ -157,6 +160,8 @@ def detail(ticket_id: str, db: Session = Depends(get_db)) -> dict:
             w.as_dict() | {"payload": {k: v for k, v in w.payload.items() if k != "callback_url"}} for w in deliveries
         ],
         "escalations": [e.as_dict() for e in raised],
+        # The citizen's own words, with contact details masked.
+        "disputes": [{"reason": mask_pii(d.reason_text, names), "ts": d.ts.isoformat()} for d in disputes],
         "needs_summary": ticket.description_redacted == NOT_REDACTED,
         "resolution_text": ticket.resolution_text,
         "demo_mode": settings.DEMO_MODE,
@@ -216,7 +221,7 @@ def act(ticket_id: str, body: ActionIn, db: Session = Depends(get_db)) -> dict:
         department = db.get(Department, _need(body.department_id, "choose a department"))
         if department is None:
             raise HTTPException(422, "unknown department")
-        if status not in ("SUBMITTED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS"):
+        if status not in ("SUBMITTED", "UNDER_REVIEW", "ASSIGNED", "IN_PROGRESS", "REOPENED"):
             raise PolicyViolation(f"The department cannot be changed while the ticket is {status}.")
         reason = f"Changed the proposed department to {department.department_name}."
         output = {"from": old_department, "to": body.department_id}

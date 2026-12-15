@@ -76,3 +76,14 @@ Officer token required.
 | POST | `/api/sla/run` | run the predictor now: `{evaluated, escalated, new_hotspots}` |
 | POST | `/api/sla/coordination-case` | `{ticket_id}` of a hotspot ticket: opens one C029 case |
 | POST | `/api/review/{ticket_id}/action` | adds `escalate` (needs `note`) |
+
+## Dispute, why-card and voice (M8)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/grievances/{ticket_id}/dispute` | `{reason_text}`: reopens the ticket and sends it to an officer |
+| GET | `/api/grievances/{ticket_id}/why` | `{text, ai_generated, rule_ids, category, department, similar_case_ids}` |
+| POST | `/api/intake/{session_id}/message` | also accepts multipart `audio` (30 s, 5 MB at most) |
+
+For an unsure recording the message endpoint returns only `{transcript, needs_transcript_check: true}`; send the
+corrected text back as `{text, input_mode: "voice"}`. It returns 503 when voice is unavailable.

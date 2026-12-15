@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type DraftEdits, type MessageReply } from "../shared/api";
 import type { Language, Strings } from "../shared/i18n";
 import DraftCard from "./DraftCard";
+import Recorder, { canRecord } from "./Recorder";
 import { storage } from "./storage";
 
 type Bubble = { from: "citizen" | "assistant"; text: string };
@@ -34,33 +35,59 @@ export default function Chat({ language, t, onCreated }: Props) {
   const [reply, setReply] = useState<MessageReply | null>(null);
   const [replyNo, setReplyNo] = useState(0);
   const [talukas, setTalukas] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"message" | "confirm" | null>(null);
+  const [busy, setBusy] = useState<"message" | "voice" | "confirm" | null>(null);
+  const [checking, setChecking] = useState(false); // the text box holds a transcript the citizen should check
   const [error, setError] = useState<string | null>(null);
+  const [voice, setVoice] = useState(false);
   // Opened with the first message, so simply visiting the page creates nothing.
   const session = useRef<Session | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    api.health().then((h) => setVoice(h.stt === "ok" && canRecord()), () => {});
+  }, []);
+
+  useEffect(() => {
     if (bubbles.length) end.current?.scrollIntoView({ behavior: "smooth" });
-  }, [bubbles, reply, error]);
+  }, [bubbles, reply, error, checking]);
+
+  function show(r: MessageReply, s: Session) {
+    setTalukas(s.talukas);
+    setReply(r);
+    setReplyNo((n) => n + 1);
+    setBubbles((b) => [
+      ...b,
+      { from: "citizen", text: r.transcript },
+      { from: "assistant", text: r.clarifying_question ?? r.draft.confirmation_summary },
+    ]);
+    setText("");
+    setChecking(false);
+  }
+
+  async function sendRecording(recording: Blob) {
+    setBusy("voice");
+    setError(null);
+    try {
+      const s = (session.current ??= await openSession(language));
+      const r = await api.sendRecording(s.citizenId, s.sessionId, recording);
+      if (r.needs_transcript_check) {
+        setText(r.transcript);
+        setChecking(true);
+      } else show(r, s);
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 422 ? t.voiceUnclear : t.voiceFailed);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function send(message: string) {
     if (!message || busy) return;
     setBusy("message");
     setError(null);
     try {
-      session.current ??= await openSession(language);
-      const s = session.current;
-      const r = await api.sendMessage(s.citizenId, s.sessionId, message);
-      setTalukas(s.talukas);
-      setReply(r);
-      setReplyNo((n) => n + 1);
-      setBubbles((b) => [
-        ...b,
-        { from: "citizen", text: r.transcript },
-        { from: "assistant", text: r.clarifying_question ?? r.draft.confirmation_summary },
-      ]);
-      setText("");
+      const s = (session.current ??= await openSession(language));
+      show(await api.sendMessage(s.citizenId, s.sessionId, message, checking ? "voice" : "text"), s);
     } catch {
       setError(t.errorNetwork); // the text stays in the box
     } finally {
@@ -94,7 +121,9 @@ export default function Chat({ language, t, onCreated }: Props) {
           <BubbleView key={i} {...b} />
         ))}
         {busy === "message" && <p className="text-sm text-slate-500">{t.thinking}</p>}
-        {reply && !reply.needs_clarification && busy !== "message" && (
+        {busy === "voice" && <p className="text-sm text-slate-500">{t.listening}</p>}
+        {checking && !busy && <p role="status" className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">{t.heardRight}</p>}
+        {reply && !reply.needs_clarification && busy !== "message" && busy !== "voice" && (
           <DraftCard
             key={replyNo}
             reply={reply}
@@ -122,6 +151,7 @@ export default function Chat({ language, t, onCreated }: Props) {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+        {voice && <Recorder t={t} disabled={busy !== null} onRecording={(r) => void sendRecording(r)} onBlocked={() => setError(t.micBlocked)} />}
         <button className="rounded-xl bg-teal-700 px-4 font-medium text-white disabled:bg-slate-300" disabled={busy !== null || !text.trim()}>
           {t.send}
         </button>

@@ -7,18 +7,26 @@ import { DetailView } from "./Tracker";
 
 const base: ComplaintDetail = {
   ticket_id: "NVR-000001", status: "ASSIGNED", created_at: "2026-12-15T05:00:00Z", description: "खड्डा", department: "Public Works Department",
-  sla_days: 5, identity_protected: false, resolution_text: null, resolution_by: null, rejection_reason: null, incident_summary: null,
+  sla_days: 5, identity_protected: false, resolution_text: null, resolution_by: null, rejection_reason: null, incident_summary: null, can_explain: true,
   status_history: [{ status: "SUBMITTED", ts: "2026-12-15T05:00:00Z", actor_type: "CITIZEN" }],
   notifications: [{ channel: "whatsapp_simulated", message: "m", ts: "2026-12-15T05:00:00Z", delivered: true }],
 };
 const render = (over: Partial<ComplaintDetail> = {}) =>
-  renderToStaticMarkup(<DetailView data={{ ...base, ...over }} language="mr" t={strings.mr} saving={false} onConfirm={() => {}} />);
+  renderToStaticMarkup(<DetailView data={{ ...base, ...over }} language="mr" t={strings.mr} saving={false} onConfirm={() => {}} onDispute={() => {}} />);
 
 describe("citizen tracker", () => {
   it("offers confirmation only for a proposed resolution", () => {
     expect(render()).not.toContain("confirm-resolved");
     expect(render({ status: "RESOLVED_PENDING_CONFIRMATION", resolution_text: "x" })).toContain("confirm-resolved");
     expect(render({ status: "CLOSED" })).not.toContain("confirm-resolved");
+  });
+  it("offers a dispute together with confirmation", () => {
+    expect(render({ status: "RESOLVED_PENDING_CONFIRMATION", resolution_text: "x" })).toContain('data-testid="dispute"');
+    expect(render()).not.toContain('data-testid="dispute"');
+  });
+  it("shows a reopened ticket in the timeline", () => {
+    const ts = "2026-12-15T06:00:00Z";
+    expect(render({ status: "UNDER_REVIEW", status_history: [{ status: "REOPENED", ts, actor_type: "CITIZEN" }] })).toContain(strings.mr.status_REOPENED);
   });
   it("marks simulated messages", () => expect(render()).toContain(`WhatsApp (${strings.mr.simulated})`));
   it("does not name the department of a protected ticket", () => {

@@ -59,5 +59,20 @@
   "status_REOPENED": "Reopened",
   "status_REJECTED": "Not accepted",
   "similarNote": "{count} similar open complaints near you were filed in the last 3 days. Your complaint will still get its own number.",
-  "incidentNote": "{count} complaints about this problem are linked. Yours keeps its own number."
+  "incidentNote": "{count} complaints about this problem are linked. Yours keeps its own number.",
+  "disputeButton": "No, it is not fixed",
+  "disputePrompt": "What is still wrong?",
+  "disputeSend": "Send to an officer",
+  "cancel": "Cancel",
+  "whyButton": "Why was it sent here?",
+  "whyLoading": "Preparing the explanation…",
+  "whyFailed": "The explanation could not be loaded. Please try again.",
+  "record": "Speak",
+  "stop": "Stop",
+  "secondsLeft": "{n} seconds left",
+  "listening": "Turning your speech into text…",
+  "heardRight": "Did I hear this right? Correct it if needed, then press Send.",
+  "voiceFailed": "Voice is not available right now. Please type.",
+  "voiceUnclear": "I could not hear that clearly. Please try again or type.",
+  "micBlocked": "The microphone is blocked. Allow it in the browser, or type."
 }

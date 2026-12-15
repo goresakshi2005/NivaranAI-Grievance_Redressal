@@ -27,6 +27,7 @@ def node_input(name: str, state: GraphState) -> dict:
         return {
             "category_id": state.get("category_id"), "confidence": state.get("classification_confidence"),
             "risk_signals": draft["risk_signals"], "injection_suspected": draft["injection_suspected"],
+            "disputed": state.get("entry") == "dispute",
             "errors": state.get("errors", []),
         }
     if name in ("case_memory", "dedup"):

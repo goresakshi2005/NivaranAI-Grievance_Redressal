@@ -61,6 +61,7 @@ export type Detail = Packet & {
   retrieved_cases: PastCase[];
   webhooks: { id: number; kind: string; mock_webhook_id: string; response_code: number | null; ts: string }[];
   escalations: { id: number; kind: string; level: number; reason: string; ts: string }[];
+  disputes: { reason: string; ts: string }[];
   needs_summary: boolean;
   resolution_text: string | null;
   demo_mode: boolean;

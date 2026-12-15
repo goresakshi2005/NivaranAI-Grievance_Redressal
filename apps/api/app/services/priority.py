@@ -16,3 +16,8 @@ def priority(default_priority: str | None, urgency: str, affected_scope: str, in
     score = 10 * sev + 4 * URGENCY[urgency] + 3 * SCOPE[affected_scope] + 3 * aff
     label = "CRITICAL" if score >= 45 else "HIGH" if score >= 32 else "MEDIUM" if score >= 20 else "LOW"
     return round(score, 2), max(label, floor, key=LEVELS.index)
+
+
+def raise_label(label: str, levels: int) -> str:
+    """One level up per dispute, at most CRITICAL (spec 8.5)."""
+    return LEVELS[min(LEVELS.index(label) + levels, len(LEVELS) - 1)]

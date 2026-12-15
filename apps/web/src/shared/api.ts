@@ -14,8 +14,14 @@ export type IntakeDraft = {
   confirmation_summary: string;
 };
 
+/** The transcript is unsure: the citizen checks it and sends it as text. */
+export type TranscriptCheck = { transcript: string; needs_transcript_check: true };
+
+export type WhyCard = { text: string; ai_generated: boolean };
+
 export type MessageReply = {
   transcript: string;
+  needs_transcript_check: false;
   draft: IntakeDraft;
   needs_clarification: boolean;
   clarifying_question: string | null;
@@ -44,6 +50,7 @@ export type ComplaintDetail = Complaint & {
   resolution_by: string | null;
   rejection_reason: string | null;
   incident_summary: { ticket_count: number } | null;
+  can_explain: boolean;
   status_history: { status: TicketStatus; ts: string; actor_type: string }[];
   notifications: { channel: string; message: string; ts: string; delivered: boolean }[];
 };
@@ -60,7 +67,9 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
+  // The browser sets the multipart boundary itself for a recording.
+  const type = init?.body instanceof FormData ? undefined : { "Content-Type": "application/json" };
+  const res = await fetch(path, { ...init, headers: { ...type, ...init?.headers } });
   if (!res.ok) {
     let message = res.statusText;
     try {
@@ -90,12 +99,20 @@ export const api = {
   createCitizen: (preferred_language: Language) => post<{ citizen_id: string }>("/api/citizens", { preferred_language }),
   createSession: (citizenId: string, language: Language) =>
     post<{ session_id: string; talukas: string[] }>("/api/intake/sessions", { language }, citizenId),
-  sendMessage: (citizenId: string, sessionId: string, text: string) =>
-    post<MessageReply>(`/api/intake/${sessionId}/message`, { text }, citizenId),
+  sendMessage: (citizenId: string, sessionId: string, text: string, input_mode: "text" | "voice" = "text") =>
+    post<MessageReply>(`/api/intake/${sessionId}/message`, { text, input_mode }, citizenId),
+  sendRecording: (citizenId: string, sessionId: string, recording: Blob) => {
+    const body = new FormData();
+    body.append("audio", recording, "complaint");
+    return request<MessageReply | TranscriptCheck>(`/api/intake/${sessionId}/message`, { method: "POST", body, headers: { "X-Citizen-Id": citizenId } });
+  },
   confirm: (citizenId: string, sessionId: string, draft_edits: DraftEdits) =>
     post<{ ticket_id: string; status: string }>(`/api/intake/${sessionId}/confirm`, { draft_edits }, citizenId),
   complaints: (citizenId: string) => request<Complaint[]>("/api/grievances", { headers: { "X-Citizen-Id": citizenId } }),
   complaint: (citizenId: string, id: string) =>
     request<ComplaintDetail>(`/api/grievances/${id}`, { headers: { "X-Citizen-Id": citizenId } }),
+  why: (citizenId: string, id: string) => request<WhyCard>(`/api/grievances/${id}/why`, { headers: { "X-Citizen-Id": citizenId } }),
+  dispute: (citizenId: string, id: string, reason_text: string) =>
+    post<{ status: string }>(`/api/grievances/${id}/dispute`, { reason_text }, citizenId),
   confirmResolved: (citizenId: string, id: string) => post<{ status: string }>(`/api/grievances/${id}/confirm`, {}, citizenId),
 };

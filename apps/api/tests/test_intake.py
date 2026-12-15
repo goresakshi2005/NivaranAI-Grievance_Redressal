@@ -125,7 +125,7 @@ def test_llm_failure_still_lets_the_citizen_file(chat, fake_llm, db):
     assert ticket.raw_input == "माझे नाव रमेश, 9876543210"
     assert "रमेश" not in ticket.description_redacted and "9876543210" not in ticket.description_redacted
     assert (ticket.taluka, ticket.locality) == ("Nanded", "Vazirabad")
-    row = db.scalar(select(AuditLog).where(AuditLog.ticket_id == ticket.ticket_id, AuditLog.actor_type == "AI_SYSTEM"))
+    row = db.scalar(select(AuditLog).where(AuditLog.ticket_id == ticket.ticket_id, AuditLog.step == "intake"))
     assert row.rule_id == "R7_LLM_UNAVAILABLE" and "refusal" in row.reason
 
 

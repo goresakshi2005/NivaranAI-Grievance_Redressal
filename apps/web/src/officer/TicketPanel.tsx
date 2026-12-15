@@ -38,11 +38,14 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
               Mock {label(w.kind)} {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
             </p>
           ))}
-          {ticket.escalations.map((e) => (
+          {ticket.disputes.map((d) => (
+            <p key={d.ts} className="break-words rounded bg-amber-50 p-2">The citizen disputed the fix ({new Date(d.ts).toLocaleString("en-IN")}): {d.reason}</p>
+          ))}
+          {ticket.escalations.filter((e) => e.kind !== "dispute").map((e) => (
             <p key={e.id} className="break-words text-red-900">{e.kind === "recurrence" ? "Hotspot" : `Escalation level ${e.level}`}: {e.reason}</p>
           ))}
           {ticket.trace_url && <p>Public decision trace: <TraceAnchor url={ticket.trace_url} label={`Trace of ${ticket.ticket_id}`} /></p>}
-          {ticket.resolution_text && <p className="break-words">Proposed resolution: {ticket.resolution_text}</p>}
+          {ticket.resolution_text && <p className="break-words">{["RESOLVED_PENDING_CONFIRMATION", "CLOSED"].includes(ticket.status) ? "Resolution" : "Disputed resolution"}: {ticket.resolution_text}</p>}
           <div>
             <h3 className="font-medium">Policy rules applied</h3>
             <ul className="mt-1 space-y-2">

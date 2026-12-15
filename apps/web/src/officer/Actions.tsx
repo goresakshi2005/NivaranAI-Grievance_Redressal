@@ -19,6 +19,8 @@ export function available(status: string): Kind[] {
       return ["resolve", "override_department", "escalate", "reject", "set_priority", "add_note"];
     case "RESOLVED_PENDING_CONFIRMATION":
       return ["set_priority", "add_note"];
+    case "REOPENED": // normally for a second only, until the dispute has been processed
+      return ["override_department", "escalate", "add_note"];
     default:
       return ["add_note"];
   }

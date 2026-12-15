@@ -43,7 +43,11 @@ def dedup(state: GraphState) -> GraphState:
     with SessionLocal() as db:
         incident: Incident | None = None
         candidates, notify = [], []
-        if category_id is None:
+        own = db.get(Ticket, ticket_id)
+        if own.incident_id:  # a disputed ticket keeps its group
+            incident = refresh_incident(db, own.incident_id, reprioritise=True)
+            action, reason = "already_linked", "The ticket already belongs to an incident."
+        elif category_id is None:
             action, reason = "skipped", "Without a category the ticket cannot be compared with others."
         else:
             lock_category(db, category_id)

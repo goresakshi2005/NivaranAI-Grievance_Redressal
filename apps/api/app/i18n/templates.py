@@ -84,3 +84,79 @@ DEFAULT_RESOLUTION = {
 
 def localized(table: dict[str, str], language: str, **slots: object) -> str:
     return (table.get(language) or table["en"]).format(**slots)
+
+
+# Static parts of the "why was it sent here?" card, used when the AI may not or cannot write it. Every sentence is true
+# on its own; the code picks those that apply.
+WHY = {
+    "MATCHED": {
+        "en": "Your complaint was matched to the official category \"{category}\".",
+        "hi": "आपकी शिकायत को आधिकारिक श्रेणी \"{category}\" में रखा गया है।",
+        "mr": "तुमची तक्रार \"{category}\" या अधिकृत प्रकारात नोंदवली आहे.",
+    },
+    "SENT": {
+        "en": "That category is handled by {department}, so it was sent there.",
+        "hi": "यह श्रेणी {department} देखता है, इसलिए इसे वहाँ भेजा गया है।",
+        "mr": "हा प्रकार {department} पाहतो, म्हणून ती तिथे पाठवली आहे.",
+    },
+    "OFFICER": {
+        "en": "A grievance officer checks it personally. Reason: {reason}",
+        "hi": "एक शिकायत अधिकारी स्वयं इसे देखते हैं। कारण: {reason}",
+        "mr": "तक्रार अधिकारी स्वतः ती पाहतात. कारण: {reason}",
+    },
+    "SLA": {
+        "en": "The time set for this kind of complaint is {sla_days} days.",
+        "hi": "इस तरह की शिकायत के लिए तय समय {sla_days} दिन है।",
+        "mr": "अशा तक्रारीसाठी ठरलेला कालावधी {sla_days} दिवस आहे.",
+    },
+    "SIMILAR": {
+        "en": "{count} similar past cases were found to help the officer.",
+        "hi": "अधिकारी की मदद के लिए ऐसे {count} पुराने मामले मिले।",
+        "mr": "अधिकाऱ्यांच्या मदतीसाठी अशी {count} जुनी प्रकरणे सापडली.",
+    },
+}
+
+# Plain words for the main policy rule. R1 to R3 stay general on purpose: the card may be read by someone else at home.
+WHY_REASON = {
+    "R0_NO_CATEGORY": {
+        "en": "no official category could be chosen automatically.",
+        "hi": "कोई आधिकारिक श्रेणी अपने आप तय नहीं हो सकी।",
+        "mr": "अधिकृत प्रकार आपोआप ठरवता आला नाही.",
+    },
+    "R1_SENSITIVE": {
+        "en": "complaints of this kind are always handled by a person.",
+        "hi": "इस तरह की शिकायतें हमेशा कोई व्यक्ति ही देखता है।",
+        "mr": "अशा तक्रारी नेहमी व्यक्तीच हाताळते.",
+    },
+    "R4_LOW_CONFIDENCE": {
+        "en": "the system was not sure enough about the category.",
+        "hi": "सिस्टम को श्रेणी के बारे में पूरा भरोसा नहीं था।",
+        "mr": "प्रणालीला प्रकाराबद्दल पुरेशी खात्री नव्हती.",
+    },
+    "R5_RISK_SIGNAL": {
+        "en": "the complaint mentions a possible risk to a person.",
+        "hi": "शिकायत में किसी व्यक्ति को संभावित खतरे का उल्लेख है।",
+        "mr": "तक्रारीत एखाद्या व्यक्तीला संभाव्य धोक्याचा उल्लेख आहे.",
+    },
+    "R6_DISPUTE_REOPENED": {
+        "en": "you told us that the problem is not fixed.",
+        "hi": "आपने बताया कि समस्या ठीक नहीं हुई है।",
+        "mr": "समस्या सुटलेली नाही असे तुम्ही कळवले.",
+    },
+    "R7_LLM_UNAVAILABLE": {
+        "en": "automatic processing was not available.",
+        "hi": "स्वचालित प्रक्रिया उपलब्ध नहीं थी।",
+        "mr": "स्वयंचलित प्रक्रिया उपलब्ध नव्हती.",
+    },
+    "R8_PROMPT_INJECTION": {
+        "en": "part of the text needs to be read by a person.",
+        "hi": "लिखे हुए कुछ हिस्से को किसी व्यक्ति द्वारा पढ़ना ज़रूरी है।",
+        "mr": "मजकुराचा काही भाग व्यक्तीने वाचणे आवश्यक आहे.",
+    },
+}
+WHY_REASON["R2_IDENTITY_HIDING"] = WHY_REASON["R3_AUTO_NOT_ALLOWED"] = WHY_REASON["R1_SENSITIVE"]
+WHY_REASON["R_AUTO_OK"] = {
+    "en": "one step needed a person's attention.",
+    "hi": "एक चरण पर किसी व्यक्ति का ध्यान ज़रूरी था।",
+    "mr": "एका टप्प्यावर व्यक्तीचे लक्ष आवश्यक होते.",
+}

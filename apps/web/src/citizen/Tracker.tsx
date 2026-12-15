@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type ComplaintDetail, type TicketStatus } from "../shared/api";
+import { api, type ComplaintDetail, type TicketStatus, type WhyCard } from "../shared/api";
 import type { Language, Strings } from "../shared/i18n";
 import { usePolling } from "../shared/usePolling";
 import { storage } from "./storage";
@@ -55,11 +55,11 @@ function Detail({ citizenId, id, language, t, onBack }: { citizenId: string; id:
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function confirm() {
+  async function answer(task: () => Promise<unknown>) {
     setSaving(true);
     setFailed(false);
     try {
-      await api.confirmResolved(citizenId, id);
+      await task();
     } catch {
       setFailed(true);
     }
@@ -71,14 +71,16 @@ function Detail({ citizenId, id, language, t, onBack }: { citizenId: string; id:
     <div className="space-y-4 py-4">
       <button className="text-sm text-teal-800 underline" onClick={onBack}>{t.back}</button>
       {(error !== null || failed) && <LoadError t={t} />}
-      {data && <DetailView {...{ data, language, t, saving }} onConfirm={() => void confirm()} />}
+      {data && <DetailView {...{ data, language, t, saving }} onConfirm={() => void answer(() => api.confirmResolved(citizenId, id))}
+          onDispute={(reason) => void answer(() => api.dispute(citizenId, id, reason))} />}
+      {data?.can_explain && <Why key={`${data.status}:${data.status_history.length}`} load={() => api.why(citizenId, id)} t={t} />}
     </div>
   );
 }
 
-type ViewProps = { data: ComplaintDetail; language: Language; t: Strings; saving: boolean; onConfirm: () => void };
+type ViewProps = { data: ComplaintDetail; language: Language; t: Strings; saving: boolean; onConfirm: () => void; onDispute: (reason: string) => void };
 
-export function DetailView({ data, language, t, saving, onConfirm }: ViewProps) {
+export function DetailView({ data, language, t, saving, onConfirm, onDispute }: ViewProps) {
   const when = (ts: string) => new Date(ts).toLocaleString(LOCALE[language], { dateStyle: "medium", timeStyle: "short" });
   const card = "rounded-2xl border border-slate-200 bg-white p-4";
   return (
@@ -111,6 +113,7 @@ export function DetailView({ data, language, t, saving, onConfirm }: ViewProps) 
           <button data-testid="confirm-resolved" className="mt-3 w-full rounded-lg bg-teal-700 px-4 py-3 font-medium text-white disabled:bg-slate-300" disabled={saving} onClick={onConfirm}>
             {saving ? t.confirming : t.confirmResolved}
           </button>
+          <DisputeForm t={t} saving={saving} onDispute={onDispute} />
         </section>
       )}
 
@@ -144,5 +147,57 @@ export function DetailView({ data, language, t, saving, onConfirm }: ViewProps) 
         </ul>
       </section>
     </>
+  );
+}
+
+function DisputeForm({ t, saving, onDispute }: { t: Strings; saving: boolean; onDispute: (reason: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  if (!open)
+    return (
+      <button data-testid="dispute" className="mt-2 w-full rounded-lg border border-slate-400 bg-white px-4 py-3 font-medium" disabled={saving} onClick={() => setOpen(true)}>
+        {t.disputeButton}
+      </button>
+    );
+  return (
+    <div className="mt-3 space-y-2">
+      <label className="block text-sm">
+        {t.disputePrompt}
+        <textarea data-testid="dispute-reason" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <div className="flex gap-3">
+        <button data-testid="send-dispute" className="flex-1 rounded-lg bg-teal-700 px-4 py-2 font-medium text-white disabled:bg-slate-300" disabled={saving || reason.trim().length < 3} onClick={() => onDispute(reason.trim())}>
+          {t.disputeSend}
+        </button>
+        <button className="px-2 underline" onClick={() => setOpen(false)}>{t.cancel}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Loaded only when asked for: the first time it may need an AI call. */
+function Why({ load, t }: { load: () => Promise<WhyCard>; t: Strings }) {
+  const [card, setCard] = useState<WhyCard | "loading" | "failed" | null>(null);
+  async function show() {
+    setCard("loading");
+    try {
+      setCard(await load());
+    } catch {
+      setCard("failed");
+    }
+  }
+  if (card === null || card === "failed")
+    return (
+      <div>
+        <button data-testid="why" className="w-full rounded-lg border border-teal-700 bg-white px-4 py-3 font-medium text-teal-800" onClick={() => void show()}>{t.whyButton}</button>
+        {card === "failed" && <p role="alert" className="mt-2 text-sm text-red-800">{t.whyFailed}</p>}
+      </div>
+    );
+  return (
+    <section data-testid="why-card" className="rounded-2xl border border-teal-200 bg-white p-4 text-sm" aria-live="polite">
+      <h3 className="font-semibold">{t.whyButton}</h3>
+      <p className="mt-2">{card === "loading" ? t.whyLoading : card.text}</p>
+      {card !== "loading" && card.ai_generated && <p className="mt-2 text-xs text-slate-500">{t.aiNote}</p>}
+    </section>
   );
 }

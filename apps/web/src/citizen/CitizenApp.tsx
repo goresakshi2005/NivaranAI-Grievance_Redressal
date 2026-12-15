@@ -5,7 +5,7 @@ import Chat from "./Chat";
 import { storage } from "./storage";
 import Tracker from "./Tracker";
 
-// Language picker, chat with draft confirmation, ticket number and tracker. M8 adds voice, why-card and dispute.
+// Language picker, chat (typed or spoken) with draft confirmation, ticket number and tracker.
 export default function CitizenApp() {
   const [language, setLanguage] = useState<Language | null>(storage.language);
   const [view, setView] = useState<"chat" | "tracker">("chat");

@@ -208,3 +208,22 @@ registered name are masked in code, but another person's name is hidden only if 
 68. **An SLA run is traced only when it escalates something.** Spec 13 wants every run traced, but a run a minute
     would bury the useful traces and use up the free Langfuse quota.
 69. **The board also shows work per department** and the categories that most often ran late (brief, capability 5).
+
+## 2026-12-15 (M8)
+
+70. **A dispute continues the ticket's own trace** and runs the graph without `classify` (spec 9.2). The department
+    and priority an officer chose are kept; the priority then goes up one level.
+71. **After a dispute the ticket stays in the human lane**, so the AI cannot propose the next resolution by itself.
+72. **The "why" card uses fixed text for sensitive and unclassified tickets**, without topic, department or AI. For the
+    others the AI's text is shown only if it has the right script and no number that was not in the facts;
+    otherwise the fixed text is shown. An accepted text is reused until the facts change.
+73. **Voice: the transcript is checked first** when it has under 4 words or the confidence is below 0.6. Sarvam only
+    reports how sure it is of the language, so that is what is used. Nothing is recorded until the citizen sends it.
+74. **ffmpeg comes from the `imageio-ffmpeg` package** (one static binary, as planned in #11). It may read only its
+    input pipe, so a crafted recording cannot open files or URLs. Recordings are never stored.
+75. **`faster-whisper` is an optional extra** (`pip install -e ".[whisper]"`). Its model (about 0.5 GB for `small`)
+    downloads on first use. Version 1.2.1 cannot open files with the PyAV 19 it installs, so it is given samples.
+76. **There is no automatic switch from Sarvam to Whisper.** `STT_PROVIDER` chooses one; if it fails the citizen is
+    asked to type.
+
+Note: Sarvam now calls `saaras:v3` (spec 4.2) legacy and recommends `saaras:v4`. The setting is unchanged.
