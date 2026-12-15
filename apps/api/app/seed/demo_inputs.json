@@ -1,0 +1,21 @@
+{
+  "about": "Demo complaints written by the team (spec 16). Synthetic: no real person or event. They are filed through the real API, so the AI decides category and route each time.",
+  "complaints": [
+    {"key": "A", "language": "mr", "name": "Sunita", "text": "आमच्या गल्लीत मोठा खड्डा पडला आहे, काल एक दुचाकी घसरली. ठिकाण: वजीराबाद, नांदेड. लवकर दुरुस्त करा."},
+    {"key": "B", "language": "en", "text": "I want to report that a 12-year-old boy is being made to work at a dhaba near Bhokar bus stand and is beaten. Please keep my name private. My name is Ramesh, phone 9876543210."},
+    {"key": "C1", "language": "hi", "text": "वज़ीराबाद में मेन पाइपलाइन से दो दिन से पानी बह रहा है, पूरी सड़क पर पानी है।"},
+    {"key": "C2", "language": "hi", "text": "Vazirabad chowk ke paas pipeline leak ho rahi hai, bahut paani barbad ho raha hai."},
+    {"key": "C3", "language": "mr", "text": "वजीराबाद, नांदेड येथे पाईपलाईन फुटली आहे, रस्त्यावर पाणी साचले आहे."},
+    {"key": "SLA", "language": "en", "text": "The tap water in our lane in Loha Town has a bad smell and looks yellow since yesterday.", "backdate_hours": 40},
+    {"key": "closed-1", "language": "hi", "text": "लोहा बाजार में पाँच दिन से कचरा नहीं उठाया गया है, बहुत बदबू आ रही है।", "outcome": "closed", "summary": "Waste has not been collected at Loha market for five days."},
+    {"key": "closed-2", "language": "mr", "text": "कंधार येथील बस थांब्याचे छत तुटले आहे, पावसात लोक भिजतात.", "outcome": "closed", "summary": "The roof of the bus stop in Kandhar is broken."},
+    {"key": "disputed", "language": "en", "text": "The road in front of the school in Degloor Town is badly broken and autos cannot pass.", "outcome": "disputed", "summary": "The road in front of the school in Degloor is broken.", "dispute": "The road is still broken. Only one small patch was filled."},
+    {"key": "light", "language": "mr", "text": "मुदखेड येथे मुख्य रस्त्यावरचे दिवे एक आठवड्यापासून बंद आहेत, रात्री खूप अंधार असतो."},
+    {"key": "drain", "language": "hi", "text": "हदगाँव में स्कूल के पास नाली जाम है और गंदा पानी सड़क पर आ रहा है।"},
+    {"key": "ration", "language": "mr", "text": "मुखेड येथील रेशन दुकान दहा दिवसांपासून बंद आहे, आम्हाला धान्य मिळत नाही."},
+    {"key": "certificate", "language": "en", "text": "I applied for an income certificate at the Biloli tahsil office three weeks ago and still have no answer."},
+    {"key": "wire", "language": "hi", "text": "किनवट में बिजली के खंभे से नंगी तार लटक रही है, बच्चे वहीं खेलते हैं।"},
+    {"key": "harassment", "language": "en", "text": "A group of men follows and harasses girls every evening on the road to the college in Umri."},
+    {"key": "unclear", "language": "en", "text": "Nobody in any office listens to us and everything is slow in Naigaon.", "answers": ["It is about many small things, I cannot say it better.", "Please just send it to someone."]}
+  ]
+}

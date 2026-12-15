@@ -1,12 +1,13 @@
 # Architecture
 
-Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in milestone by milestone.
+How the code is organised, in the order it was built. Later sections extend earlier ones; the overview and diagrams
+are in the [README](../README.md).
 
 ## M0 (scaffold)
 
 - `apps/api` — FastAPI app. On startup: apply `app/db/schema.sql` (idempotent), validate and load the
   three CSVs from `data/` into `categories`, `departments`, `history`.
-- `apps/web` — Vite + React app with two routes `/citizen` and `/officer` (placeholders in M0).
+- `apps/web` — Vite + React app with two routes `/citizen` and `/officer`.
 - `docker-compose.yml` — `db` (pgvector/pgvector:pg16), `api` (:8000), `web` (:5173).
 
 ## M1 (embeddings, stats, vector search)
@@ -82,3 +83,9 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
 - `services/redteam.py`: dry run of intake, classification and gate, then the policy check of each tool call.
 - `routers/audit.py`: global audit log. `routers/review.py`: roles, contact reveal, classification and priority details.
 - Officer pages: queue with filters, ticket packet, incidents, SLA board, traces, audit log, red team, category policy.
+
+## M10 (demo and delivery)
+
+- `app/seed/demo_tickets.py` and `demo_inputs.json`: 16 demo complaints, filed through the API.
+- `scripts/e2e_demo.py`: runs the demo scenarios against a live stack and compares the results.
+- `scripts/export_openapi.py`: writes `docs/openapi.json`; a test fails when it is out of date.

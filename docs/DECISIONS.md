@@ -241,3 +241,16 @@ Note: Sarvam now calls `saaras:v3` (spec 4.2) legacy and recommends `saaras:v4`.
 81. **`GET /api/audit` has an extra filter `problems=true`** for blocked and failed actions.
 
 Not built (optional in the spec): the GIS hotspot map and image verification.
+
+## 2026-12-15 (M10)
+
+82. **Fixed: a comment could become the reviewer password.** Docker Compose reads `NAME=   # text` as the value
+    `# text`, so the M9 `.env.example` would have set `SENSITIVE_REVIEWER_TOKEN` to a string that is public in this
+    repository. The comment has its own line now, and a token that starts with `#` is treated as empty.
+83. **Demo complaints are filed over HTTP through the real pipeline** (`app/seed/demo_tickets.py`), also from the
+    endpoint. The endpoint answers at once, works in the background and runs only once per database.
+84. **`POST /api/admin/simulate/backdate` is new** (demo mode, officer token). Spec 16 needs backdated tickets, and the
+    demo check must work against a stack whose database it cannot reach.
+85. **The demo check accepts HIGH or CRITICAL for scenario A**, because of the open question under M3. With the spec's
+    cut-off of 45, 9 of the 16 demo tickets are CRITICAL.
+86. **Docker images:** API 1.2 GB, web 0.4 GB. `faster-whisper` is not included.

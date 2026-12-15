@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     DEMO_MODE: bool = True
     OFFICER_API_TOKEN: str = "change-me"
     SENSITIVE_REVIEWER_TOKEN: str = ""  # officer who may reveal protected contacts; empty = nobody
+
+    @field_validator("OFFICER_API_TOKEN", "SENSITIVE_REVIEWER_TOKEN")
+    @classmethod
+    def _real_token(cls, value: str) -> str:
+        """Docker Compose reads `NAME=   # comment` as the value "# comment", which would be a public password."""
+        value = value.strip()
+        return "" if value.startswith("#") else value
 
 
 settings = Settings()
