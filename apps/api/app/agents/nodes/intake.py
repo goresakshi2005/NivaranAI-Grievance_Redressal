@@ -38,9 +38,10 @@ def match_taluka(value: str | None, talukas: list[str]) -> str | None:
     return next((t for t in talukas if t.casefold() == wanted), None)
 
 
-def _user_content(turns: list[dict]) -> str:
+def _user_content(turns: list[dict], language: str | None = None) -> str:
     *earlier, current = turns
-    lines = [f"[{t['role']}]: {t['text']}" for t in earlier]
+    lines = [f"Language chosen in the app: {language}"] if language else []
+    lines += [f"[{t['role']}]: {t['text']}" for t in earlier]
     return "\n".join([*lines, f"Current message: {current['text']}"])
 
 
@@ -73,10 +74,11 @@ def intake_normalise(
     localities: dict[str, str] | None = None,
 ) -> IntakeResult:
     """`turns` ends with the citizen's current message."""
-    system = _template().replace("{talukas}", ", ".join(talukas))
+    system = _template().replace("{talukas}", ", ".join(talukas)).replace(
+        "{localities}", ", ".join(sorted(localities or {})) or "none")
     try:
         result = call_structured(
-            system, _user_content(turns), IntakeDraft, max_tokens=MAX_TOKENS, name="intake_agent", trace_view=_trace_view
+            system, _user_content(turns, language), IntakeDraft, max_tokens=MAX_TOKENS, name="intake_agent", trace_view=_trace_view
         )
     except LLMUnavailable as exc:
         return IntakeResult(_fallback_draft(turns, language), model=None, error=exc.code)

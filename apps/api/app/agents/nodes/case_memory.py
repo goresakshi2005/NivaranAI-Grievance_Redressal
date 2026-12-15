@@ -93,7 +93,7 @@ def case_memory(state: GraphState) -> GraphState:
             summary, model = validate_evidence(answer.output, cases), answer.model
             reason = f"Found {len(cases)} similar past cases and summarised them as evidence for the officer."
         except LLMUnavailable as exc:
-            model, error = settings.LLM_MODEL, f"case_memory:{exc.code}"
+            model, error = settings.llm_model, f"case_memory:{exc.code}"
             reason = f"Found {len(cases)} similar past cases, but the AI summary failed ({exc.code})."
     with SessionLocal() as db:
         write_audit(

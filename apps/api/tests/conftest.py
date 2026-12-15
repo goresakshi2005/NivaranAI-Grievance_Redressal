@@ -18,7 +18,8 @@ _base = make_url(os.environ.get("DATABASE_URL", "postgresql+psycopg://nivaran:ni
 _test = _base if _base.database.endswith("_test") else _base.set(database=f"{_base.database}_test")
 # Before any `app` import: settings are read once at import time, and environment beats .env.
 os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
-os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["ANTHROPIC_API_KEY"] = os.environ["GEMINI_API_KEY"] = ""
+os.environ["LLM_PROVIDER"], os.environ["LLM_MAX_CALLS_PER_MINUTE"] = "anthropic", "0"  # tests/test_gemini.py covers the other
 os.environ["SLA_JOB_INTERVAL_SECONDS"] = "0"  # tests run the predictor themselves
 os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""  # tests never send traces
 os.environ["SARVAM_API_KEY"] = ""

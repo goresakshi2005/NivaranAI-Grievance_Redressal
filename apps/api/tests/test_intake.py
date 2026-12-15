@@ -54,7 +54,7 @@ def test_scenario_a_draft_then_ticket(chat, fake_llm, db):
     assert body["draft"]["taluka"] == "Nanded"  # normalised to the official spelling
     system, user = calls[0]
     assert SCENARIO_A in user and SCENARIO_A not in system
-    assert "{talukas}" not in system and all(t in system for t in c.talukas) and len(c.talukas) == 16
+    assert "{talukas}" not in system and "{localities}" not in system and "Vazirabad" in system and all(t in system for t in c.talukas) and len(c.talukas) == 16
 
     before = db.scalar(select(func.count()).select_from(Ticket))
     r = c.confirm()
@@ -91,7 +91,7 @@ def test_clarification_blocks_confirm_then_continues(chat, fake_llm):
     assert first["needs_clarification"] and first["clarifying_question"] == "कुठे?"
     assert c.confirm().status_code == 409
     assert c.say("वजीराबाद").json()["needs_clarification"] is False
-    assert calls[1][1] == "[citizen]: रस्त्यावर खड्डा आहे\n[assistant]: कुठे?\nCurrent message: वजीराबाद"
+    assert calls[1][1] == "Language chosen in the app: mr\n[citizen]: रस्त्यावर खड्डा आहे\n[assistant]: कुठे?\nCurrent message: वजीराबाद"
 
 
 def test_missing_question_gets_a_default(chat, fake_llm):

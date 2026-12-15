@@ -117,7 +117,7 @@ def classify(state: GraphState) -> GraphState:
     except LLMUnavailable as exc:
         with SessionLocal() as db:
             write_audit(
-                db, **audit, model=settings.LLM_MODEL, action="classify_failed", rule_id="R7_LLM_UNAVAILABLE",
+                db, **audit, model=settings.llm_model, action="classify_failed", rule_id="R7_LLM_UNAVAILABLE",
                 reason=f"AI classification was not available ({exc.code}); a human officer will choose the category.",
             )
             db.commit()

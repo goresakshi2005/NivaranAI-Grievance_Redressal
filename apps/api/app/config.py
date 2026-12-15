@@ -18,10 +18,14 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://nivaran:nivaran@db:5432/nivaran"
     DATA_DIR: Path = Field(default=REPO_ROOT / "data")
 
-    # --- LLM (Anthropic) ---
+    # --- LLM ---
+    LLM_PROVIDER: Literal["gemini", "anthropic"] = "gemini"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     ANTHROPIC_API_KEY: str = ""
-    LLM_MODEL: str = "claude-opus-5-5"
+    LLM_MODEL: str = "claude-opus-5-5"  # the Anthropic model
     LLM_EFFORT_DEFAULT: str = "low"
+    LLM_MAX_CALLS_PER_MINUTE: int = 0  # 0 = no limit; free tiers refuse calls above theirs
 
     # --- speech to text ---
     STT_PROVIDER: Literal["sarvam", "whisper_local", "disabled"] = "sarvam"
@@ -66,6 +70,14 @@ class Settings(BaseSettings):
     DEMO_MODE: bool = True
     OFFICER_API_TOKEN: str = "change-me"
     SENSITIVE_REVIEWER_TOKEN: str = ""  # officer who may reveal protected contacts; empty = nobody
+
+    @property
+    def llm_key(self) -> str:
+        return self.GEMINI_API_KEY if self.LLM_PROVIDER == "gemini" else self.ANTHROPIC_API_KEY
+
+    @property
+    def llm_model(self) -> str:
+        return self.GEMINI_MODEL if self.LLM_PROVIDER == "gemini" else self.LLM_MODEL
 
     @field_validator("OFFICER_API_TOKEN", "SENSITIVE_REVIEWER_TOKEN")
     @classmethod

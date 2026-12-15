@@ -30,11 +30,15 @@ The first start downloads a 120 MB language model and indexes the 800 past cases
 
 | Setting in `.env` | Needed for |
 |---|---|
-| `ANTHROPIC_API_KEY` | Understanding and classifying complaints |
+| `GEMINI_API_KEY` | Understanding and classifying complaints ([get one](https://aistudio.google.com/api-keys)). Or set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Public traces |
 | `SARVAM_API_KEY` | Voice input (or `STT_PROVIDER=whisper_local` for offline, see below) |
 | `OFFICER_API_TOKEN` | Officer login. Change it before anyone else can open the app |
 | `SENSITIVE_REVIEWER_TOKEN` | Optional second login that may reveal protected contact details |
+
+On the Gemini free tier keep `LLM_MAX_CALLS_PER_MINUTE` below your limit, which
+[AI Studio](https://aistudio.google.com/rate-limit) shows. A complaint needs 3 to 4 calls; loading the demo data needs about 60. Free-tier
+content may be used by Google to improve its products, so use the paid tier for real complaints.
 
 All other settings have working defaults and are explained in [.env.example](.env.example).
 
@@ -54,7 +58,7 @@ flowchart LR
   API --> G[LangGraph pipeline]
   S[Deadline check<br/>every 60 s] --> API
   G --> DB[(PostgreSQL + pgvector)]
-  G --> L[Claude]
+  G --> L[Gemini or Claude]
   G --> T[Tools: assign, status,<br/>webhook, notify]
   T --> D[Mock departments]
   G --> F[Langfuse, public traces]

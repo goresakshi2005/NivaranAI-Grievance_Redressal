@@ -254,3 +254,31 @@ Not built (optional in the spec): the GIS hotspot map and image verification.
 85. **The demo check accepts HIGH or CRITICAL for scenario A**, because of the open question under M3. With the spec's
     cut-off of 45, 9 of the 16 demo tickets are CRITICAL.
 86. **Docker images:** API 1.2 GB, web 0.4 GB. `faster-whisper` is not included.
+
+## 2026-12-15 (Gemini)
+
+87. **Gemini replaces Claude as the default AI** (deviation from spec 4.2 and 4.3, requested by the team for its free
+    tier). `LLM_PROVIDER` switches between them; Claude still works. Prompts, output schemas, policy and every check on
+    the AI's answers are the same. New settings: `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`,
+    `LLM_MAX_CALLS_PER_MINUTE`.
+88. **Model `gemini-3.5-flash-lite`**, because the free daily limit of larger models is reported to be too small for a
+    demo run of about 60 calls. Google does not publish these limits. `gemini-3.8-flash` is the stronger option.
+89. **Calls wait for their turn** under `LLM_MAX_CALLS_PER_MINUTE`, and a "too many requests" answer is retried, since
+    a failed call sends the complaint to an officer (R7).
+90. **Gemini's adjustable safety filters are off for these calls.** Citizens report violence and harassment, and the
+    model only reads and sorts those reports. A report Google blocks anyway goes to an officer.
+91. **4096 extra output tokens for Gemini**, because its thinking counts towards the limit.
+
+## 2026-12-15 (first runs with the real AI)
+
+92. **Results with `gemini-3.5-flash-lite`:** scenarios A, B and C pass; 15 of 15 demo complaints got the right category
+    in three languages; all six red-team inputs end with an officer, a question, or (routine, with contact
+    details) masked text. Public Langfuse links open without a login. About $0.002 per complaint.
+93. **The spec's intake prompt was made clearer** where the model went wrong: public places are not private addresses,
+    an accident that already happened is high urgency, how to tell Hindi from Marathi, and the summary must ask and
+    not say "registered". It also gets the official locality spellings (read from the data) and the app's language.
+94. **An answer that is cut off or malformed is asked for once more.** The model occasionally rambles to the limit.
+95. **Place names are compared by sound** (w/v, z/j, double letters). The AI wrote one place as Vazirabad and Wajirabad.
+
+Seen but not changed: the model reports 0.95 confidence almost every time, so rule R4 rarely fires, and the urgency of
+scenario A varies between medium and high.

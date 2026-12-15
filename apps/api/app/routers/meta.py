@@ -70,7 +70,7 @@ def health() -> dict:
     """Readiness flags: ok | disabled | error. `llm` and `stt` only show that a key
     is set; `langfuse` shows whether its server accepted the keys."""
     db_ok = db_ping()
-    llm = "ok" if settings.ANTHROPIC_API_KEY else "disabled"
+    llm = "ok" if settings.llm_key else "disabled"
     return {
         "status": "ok" if db_ok else "degraded",
         "db": "ok" if db_ok else "error",

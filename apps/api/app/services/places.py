@@ -12,9 +12,20 @@ from app.db.models import History
 SPELLING_RATIO = 0.85
 
 
+# Marathi and Hindi names have no single English spelling: वजीराबाद is Vazirabad, Wazirabad, Wajirabad or Vajeerabad.
+SAME_SOUND = (("w", "v"), ("z", "j"), ("ee", "i"), ("oo", "u"), ("aa", "a"))
+
+
+def _by_sound(name: str) -> str:
+    name = name.casefold()
+    for written, sound in SAME_SOUND:
+        name = name.replace(written, sound)
+    return re.sub(r"([^\W\d_])\1", r"\1", name)  # doubled letters
+
+
 def _words(name: str) -> set[str]:
     # "Loha Town" is what the data calls the town people simply call "Loha".
-    return set(re.findall(r"[^\W_]+", name.casefold())) - {"town"}
+    return set(re.findall(r"[^\W_]+", _by_sound(name))) - {"tovn"}
 
 
 def same_locality(a: str | None, b: str | None, *, same_taluka: bool) -> bool:
@@ -25,7 +36,7 @@ def same_locality(a: str | None, b: str | None, *, same_taluka: bool) -> bool:
     x, y = _words(a), _words(b)
     if x and y and (x <= y or y <= x):
         return True
-    return same_taluka and SequenceMatcher(None, a.casefold(), b.casefold()).ratio() >= SPELLING_RATIO
+    return same_taluka and SequenceMatcher(None, _by_sound(a), _by_sound(b)).ratio() >= SPELLING_RATIO
 
 
 def known_localities(db: Session) -> dict[str, str]:

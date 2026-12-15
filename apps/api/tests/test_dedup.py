@@ -40,6 +40,9 @@ def templates(filed) -> list[str]:
     ("Vazirabad chowk", "Vazirabad", False, True),
     ("Loha", "Loha Town", False, True),
     ("Vazirabad", "Wazirabad", True, True),
+    ("Wajirabad", "Vazirabad chowk", True, True),  # how the real AI wrote one place in two reports
+    ("Vajeerabad", "Wazirabad", False, True),
+    ("Degloor", "Deglur", False, True),
     ("Mukhed Town", "Mudkhed Town", False, False),  # different towns in different talukas
     ("Vazirabad", "CIDCO", True, False),
     (None, "CIDCO", True, False),
@@ -210,3 +213,11 @@ def test_officer_priority_survives_a_growing_incident(file_ticket):
     file_ticket(leak(1), category("C003"))
     p = a.packet()
     assert p["incident"]["count"] == 2 and p["priority_label"] == "LOW"
+
+
+def test_official_places_stay_apart(db):
+    """Matching by sound must not merge different official localities, except the one listed in two spellings."""
+    from itertools import combinations
+    known = known_localities(db)
+    merged = {(a, b) for a, b in combinations(sorted(known), 2) if same_locality(a, b, same_taluka=known[a] == known[b])}
+    assert merged == {("Vazirabad", "Wazirabad")}

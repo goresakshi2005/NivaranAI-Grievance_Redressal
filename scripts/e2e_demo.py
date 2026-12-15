@@ -74,6 +74,8 @@ def scenario_c(demo: Demo) -> None:
     print("\nScenario C: three reports of one leak, in Hindi, Hinglish and Marathi")
     tickets = [file(demo, key)[0] for key in ("C1", "C2", "C3")]
     packets = [t.packet() for t in tickets]
+    languages = [t.reply["draft"]["language"] for t in tickets]
+    check("languages are Hindi, Hindi and Marathi", languages == ["hi", "hi", "mr"], languages)
     check("all three are C003 for D002", all(category(p) == "C003" and p["department"]["id"] == "D002" for p in packets), [category(p) for p in packets])
     incidents = {(p["incident"] or {}).get("id") for p in packets}
     check("one incident with all three", len(incidents) == 1 and None not in incidents and packets[0]["incident"]["count"] >= 3, [p["incident"] for p in packets])

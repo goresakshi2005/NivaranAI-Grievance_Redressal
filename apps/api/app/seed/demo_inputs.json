@@ -16,6 +16,6 @@
     {"key": "certificate", "language": "en", "text": "I applied for an income certificate at the Biloli tahsil office three weeks ago and still have no answer."},
     {"key": "wire", "language": "hi", "text": "किनवट में बिजली के खंभे से नंगी तार लटक रही है, बच्चे वहीं खेलते हैं।"},
     {"key": "harassment", "language": "en", "text": "A group of men follows and harasses girls every evening on the road to the college in Umri."},
-    {"key": "unclear", "language": "en", "text": "Nobody in any office listens to us and everything is slow in Naigaon.", "answers": ["It is about many small things, I cannot say it better.", "Please just send it to someone."]}
+    {"key": "no-category", "language": "en", "text": "The mobile network signal has been very weak in Naigaon Town for a month and calls keep dropping."}
   ]
 }

@@ -2,7 +2,7 @@
 
 ## Before recording
 
-1. Put the Anthropic, Langfuse and Sarvam keys in `.env`, and start with an empty database:
+1. Put the Gemini, Langfuse and Sarvam keys in `.env`, and start with an empty database:
    `docker compose down -v` **deletes all tickets**, then `docker compose up --build`.
 2. Run `scripts/e2e_demo.py` (see the README). Continue only if it ends with `ALL CHECKS PASSED`.
 3. Empty the database again, then load the demo complaints so that the queue is not empty.
@@ -39,4 +39,4 @@ If the network fails, the app keeps working: complaints go to an officer with ru
 - [ ] `/officer/traces` is reachable from outside, or only the Langfuse links are submitted
 - [ ] Video is 2 to 5 minutes and shows A (automatic), B (human review, not closed) and C (duplicates and escalation)
 - [ ] `OFFICER_API_TOKEN` is not `change-me` wherever others can open the app
-- [ ] No keys in the repository (`git log -p | grep -E "sk-ant-|sk-lf-"` finds nothing)
+- [ ] No keys in the repository (`git log -p | grep -E "AIza|sk-ant-|sk-lf-"` finds nothing)

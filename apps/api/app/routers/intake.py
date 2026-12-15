@@ -218,7 +218,7 @@ def post_message(
         outcome = {"action": "drafted", "reason": "Structured the complaint into a draft for the citizen to confirm."}
     write_audit(
         db, actor_type="AI_SYSTEM", actor_id="intake_agent", step="intake",
-        model=result.model or settings.LLM_MODEL, input_summary=draft.description_redacted,
+        model=result.model or settings.llm_model, input_summary=draft.description_redacted,
         output=draft.model_dump(include=AUDIT_FIELDS), affected_record=f"intake_sessions/{session_id}",
         trace_id=trace_id_for(str(session_id)), **outcome,
     )
