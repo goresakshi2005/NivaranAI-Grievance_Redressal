@@ -38,3 +38,15 @@ class StoredDraft(IntakeDraft):
 
     def intake_draft(self) -> IntakeDraft:
         return IntakeDraft(**self.model_dump(include=set(IntakeDraft.model_fields)))
+
+
+class CategoryAlternative(BaseModel):
+    category_id: str
+    confidence: float
+
+
+class Classification(BaseModel):
+    category_id: str | None
+    confidence: float
+    rationale: str
+    alternatives: list[CategoryAlternative]

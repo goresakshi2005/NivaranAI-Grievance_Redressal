@@ -1,0 +1,99 @@
+"""Classification agent (spec 9.3, 9.5): complaint -> one row of the category master, with code-side checks."""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from sqlalchemy import select
+
+from app.agents.nodes.intake import NOT_REDACTED
+from app.agents.schemas import CategoryAlternative, Classification
+from app.agents.state import GraphState
+from app.config import settings
+from app.db.models import Category
+from app.db.session import SessionLocal
+from app.services.audit import write_audit
+from app.services.llm import LLMUnavailable, call_structured
+
+PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "classify.md"
+MAX_TOKENS = 1024
+AMBIGUITY_MARGIN = 0.15  # spec 9.3: a close runner-up forces review
+AMBIGUITY_CAP = 0.75
+
+
+@lru_cache(maxsize=1)
+def _template() -> str:
+    return PROMPT.read_text(encoding="utf-8")
+
+
+def _clamp(value: float) -> float:
+    return min(1.0, max(0.0, value))
+
+
+def post_validate(raw: Classification, known_ids: set[str]) -> Classification:
+    """Do not trust the LLM: unknown ids become null, and an ambiguous choice loses confidence."""
+    category_id = raw.category_id if raw.category_id in known_ids else None
+    alternatives = [
+        CategoryAlternative(category_id=a.category_id, confidence=_clamp(a.confidence))
+        for a in raw.alternatives if a.category_id in known_ids and a.category_id != category_id
+    ][:2]
+    confidence = _clamp(raw.confidence) if category_id else 0.0
+    if category_id and any(round(confidence - a.confidence, 6) <= AMBIGUITY_MARGIN for a in alternatives):
+        confidence = min(confidence, AMBIGUITY_CAP)
+    return Classification(
+        category_id=category_id, confidence=confidence, rationale=raw.rationale, alternatives=alternatives
+    )
+
+
+def classify(state: GraphState) -> GraphState:
+    draft = state["draft"]
+    # The redacted text reads the same for classification and keeps names out of the rationale, which is logged.
+    redacted = draft["description_redacted"] != NOT_REDACTED
+    description = draft["description_redacted"] if redacted else draft["description_en"]
+    user = "\n".join([
+        f"description: {description}",
+        f"category_guess: {draft['category_guess'] or 'none'}",
+        f"locality: {draft['locality'] or 'unknown'}",
+        f"taluka: {draft['taluka'] or 'unknown'}",
+    ])
+    audit = dict(
+        actor_type="AI_SYSTEM", actor_id="classify_agent", step="classify", ticket_id=state["ticket_id"],
+        affected_record=f"tickets/{state['ticket_id']}", input_summary=draft["description_redacted"],
+    )
+    with SessionLocal() as db:
+        rows = db.scalars(select(Category).order_by(Category.category_id)).all()
+        master = "\n".join(f"{c.category_id} | {c.category} | {c.subcategory}" for c in rows)
+        known_ids = {c.category_id for c in rows}
+    try:
+        answer = call_structured(_template().replace("{categories}", master), user, Classification, max_tokens=MAX_TOKENS)
+    except LLMUnavailable as exc:
+        with SessionLocal() as db:
+            write_audit(
+                db, **audit, model=settings.LLM_MODEL, action="classify_failed", rule_id="R7_LLM_UNAVAILABLE",
+                reason=f"AI classification was not available ({exc.code}); a human officer will choose the category.",
+            )
+            db.commit()
+        return {
+            "category_id": None, "classification_confidence": None, "alternatives": [],
+            "errors": [*state.get("errors", []), f"classify:{exc.code}"],
+        }
+
+    result = post_validate(answer.output, known_ids)
+    rationale = result.rationale if redacted else "Matched from the citizen's original text (not quoted here)."
+    with SessionLocal() as db:
+        write_audit(
+            db, **audit, model=answer.model, confidence=result.confidence,
+            action="classified" if result.category_id else "no_category",
+            output={
+                "category_id": result.category_id, "alternatives": [a.model_dump() for a in result.alternatives],
+                "model_confidence": answer.output.confidence,
+            },
+            reason=rationale or "No reason given.",
+        )
+        db.commit()
+    return {
+        "category_id": result.category_id,
+        "classification_confidence": result.confidence if result.category_id else None,
+        "classification_rationale": rationale,
+        "alternatives": [a.model_dump() for a in result.alternatives],
+    }

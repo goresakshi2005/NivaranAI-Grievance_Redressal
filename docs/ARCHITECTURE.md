@@ -29,3 +29,12 @@ Kept current with spec sections 4, 8 and 9 of `hackfusion4-README.md`. Filled in
   rows in one transaction.
 - `services/identity.py` masks phones, emails and the citizen's known name; `services/audit.py` masks again.
 - `apps/web/src/citizen`: language picker, chat, editable draft card, ticket number. Strings in `shared/i18n`.
+
+## M3 (classification, policy gate, officer queue)
+
+- `agents/graph.py`: LangGraph run per ticket, started in the background when the citizen confirms:
+  `classify -> policy_gate -> decide_and_act`. A node that crashes adds an error, which the gate turns into R7.
+- `agents/nodes/classify.py`: LLM picks a row of the master; code rejects unknown ids and caps close calls at 0.75.
+- `agents/nodes/policy_gate.py`: rules R0 to R8 in plain code, reading flags from `categories`.
+- `services/status.py`: the only code that changes a status after creation; enforces spec 8.2.
+- `routers/review.py`: officer queue and ticket view, behind `OFFICER_API_TOKEN`.

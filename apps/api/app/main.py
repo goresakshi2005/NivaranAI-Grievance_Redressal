@@ -10,9 +10,10 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.db.session import SessionLocal, apply_schema
-from app.routers import intake, meta
+from app.routers import intake, meta, review
 from app.seed.embed_history import embed_missing_history, history_embedding_count
 from app.seed.load_csvs import load_all
+from app.services.status import PolicyViolation
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("nivaran")
@@ -40,6 +41,7 @@ app = FastAPI(
 )
 app.include_router(meta.router)
 app.include_router(intake.router)
+app.include_router(review.router)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -50,6 +52,11 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
     code = {404: "not_found", 401: "unauthorized", 403: "forbidden", 409: "conflict"}.get(exc.status_code, "http_error")
     return _error(exc.status_code, code, str(exc.detail))
+
+
+@app.exception_handler(PolicyViolation)
+async def policy_violation_handler(_: Request, exc: PolicyViolation) -> JSONResponse:
+    return _error(409, "policy_violation", str(exc))
 
 
 @app.exception_handler(RequestValidationError)

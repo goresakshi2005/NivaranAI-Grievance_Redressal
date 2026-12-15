@@ -4,11 +4,12 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
+from app.agents.graph import run_ticket
 from app.agents.nodes.intake import citizen_text, intake_normalise, match_taluka
 from app.agents.schemas import IntakeDraft, Language, StoredDraft, Urgency
 from app.config import settings
@@ -160,7 +161,8 @@ def _apply_edits(draft: StoredDraft, edits: DraftEdits | None, talukas: list[str
 
 @router.post("/intake/{session_id}/confirm", status_code=201)
 def confirm(
-    session_id: uuid.UUID, body: ConfirmIn, citizen: Citizen = Depends(current_citizen), db: Session = Depends(get_db)
+    session_id: uuid.UUID, body: ConfirmIn, background: BackgroundTasks,
+    citizen: Citizen = Depends(current_citizen), db: Session = Depends(get_db),
 ) -> dict:
     row = _session(db, session_id, citizen)
     if not row.draft:
@@ -174,7 +176,7 @@ def confirm(
     edited = _apply_edits(draft, body.draft_edits, _talukas(db))
     ticket_id = f"NVR-{db.scalar(text("SELECT nextval('ticket_id_seq')")):06d}"
     final: IntakeDraft = draft.intake_draft()
-    # M3 classifies and runs the policy gate. Until then every ticket is unclassified and waits for a human.
+    # Safe starting point: unclassified and waiting for a human until the graph has run the policy gate.
     rules = ["R0_NO_CATEGORY"] + (["R7_LLM_UNAVAILABLE"] if draft.llm_unavailable else [])
     score, label = priority(None, final.urgency, final.affected_scope)
     db.add(Ticket(
@@ -201,4 +203,5 @@ def confirm(
     draft.ticket_id = ticket_id
     row.draft = draft.model_dump()
     db.commit()
+    background.add_task(run_ticket, ticket_id)
     return {"ticket_id": ticket_id, "status": "SUBMITTED"}

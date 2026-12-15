@@ -26,3 +26,14 @@ Citizen endpoints need the header `X-Citizen-Id` (except the first).
 | POST | `/api/intake/{session_id}/confirm` | `{draft_edits?: {category_guess, taluka, locality, urgency, language}}` -> `{ticket_id, status}` |
 
 Confirm returns 409 while the draft needs details. Confirming twice returns the same ticket.
+
+## Officer review (M3)
+
+Needs the header `Authorization: Bearer <OFFICER_API_TOKEN>`.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/review/queue?status=&department_id=&priority=&route=&sort=priority\|oldest\|newest` | open tickets, highest priority first |
+| GET | `/api/review/{ticket_id}` | one ticket with rules, status history and audit log |
+
+A change the policy forbids returns 409 `policy_violation`.

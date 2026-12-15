@@ -65,15 +65,19 @@ def db(client) -> Iterator["Session"]:
 @pytest.fixture
 def fake_llm(monkeypatch) -> Callable:
     """`calls = fake_llm(reply, ...)`: each reply is a model instance to return or an exception to raise.
-    Returns the list of (system, user) prompts the code sent."""
-    from app.agents.nodes import intake
-    from app.services.llm import LLMResult
+    Returns the list of (system, user) prompts the code sent. Classification replies are optional: without
+    one, classification fails as if the AI were down."""
+    from app.agents.nodes import classify, intake
+    from app.agents.schemas import Classification
+    from app.services.llm import LLMResult, LLMUnavailable
 
     def install(*replies) -> list[tuple[str, str]]:
         queue, calls = list(replies), []
 
         def call(system, user, schema, **_):
             calls.append((system, user))
+            if schema is Classification and not queue:
+                raise LLMUnavailable("no_fake_reply")
             reply = queue.pop(0)
             if isinstance(reply, Exception):
                 raise reply
@@ -81,6 +85,7 @@ def fake_llm(monkeypatch) -> Callable:
             return LLMResult(output=reply, model="fake-model")
 
         monkeypatch.setattr(intake, "call_structured", call)
+        monkeypatch.setattr(classify, "call_structured", call)
         return calls
 
     return install
