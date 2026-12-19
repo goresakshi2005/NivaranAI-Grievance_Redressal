@@ -17,6 +17,7 @@ from app.routers.review import require_officer
 from app.services.audit import write_audit
 from app.services.incidents import FINISHED
 from app.services.priority import priority
+from app.services.reminders import awaiting_confirmation, days_waiting
 from app.services.sla_predictor import COORDINATION_CATEGORY, Hotspot, assess_open_tickets, find_hotspots, run_predictor
 from app.services.status import next_ticket_id
 
@@ -72,6 +73,13 @@ def board(db: Session = Depends(get_db)) -> dict:
         "departments": sorted(departments.values(), key=lambda d: (-d["overdue"], -d["high_risk"], -d["open"])),
         "slowest_categories": [{"category": categories[i].subcategory, "past_breach_rate": breach[i]} for i in slowest],
         "escalates_at": {"risk_score": settings.SLA_RISK_ESCALATE_AT, "sla_used": settings.SLA_ESCALATE_MIN_ELAPSED},
+        # Resolved, reminded once, still no answer: an officer may close these (the scheduler never does).
+        "awaiting_confirmation": [
+            {"ticket_id": t.ticket_id, "department": names.get(t.department_id), "resolved_at": t.resolved_at.isoformat(),
+             "reminded_at": t.confirm_reminded_at.isoformat(), "days_waiting": round(days_waiting(t, now), 1)}
+            for t in awaiting_confirmation(db, now)
+        ],
+        "confirm_reminder_days": settings.CONFIRM_REMINDER_DAYS,
         "hotspot_rule": {"count": settings.RECURRENCE_MIN_COUNT, "days": settings.RECURRENCE_WINDOW_DAYS},
     }
 

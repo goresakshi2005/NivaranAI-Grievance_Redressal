@@ -87,6 +87,24 @@ export function View({ data, busy, onRaise }: { data: Board; busy: boolean; onRa
           </tr>
         ))}
       </DataTable>
+      {data.awaiting_confirmation.length > 0 && (
+        <section className={card} data-testid="awaiting-confirmation">
+          <h2 className="text-base font-semibold">Resolved, but the citizen has not answered</h2>
+          <p className="text-muted">
+            Reminded after {data.confirm_reminder_days} days, still silent after {2 * data.confirm_reminder_days}. Nothing closes by itself:
+            open the ticket in the review queue (status "resolved pending confirmation") to close it with a note.
+          </p>
+          <ul className="mt-3 space-y-1.5">
+            {data.awaiting_confirmation.map((w) => (
+              <li key={w.ticket_id} className="flex flex-wrap items-baseline gap-x-3">
+                <span className="font-mono font-semibold">{w.ticket_id}</span>
+                <span>{w.department ?? "No department"}</span>
+                <span className="text-muted">waiting {w.days_waiting.toFixed(0)} days, reminded {new Date(w.reminded_at).toLocaleDateString("en-IN")}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={card}>
           <h2 className="text-base font-semibold">Repeated problems</h2>

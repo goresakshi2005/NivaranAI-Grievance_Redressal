@@ -5,6 +5,8 @@ import { ActorIcon, ConfidenceMeter, label, PriorityChip, RouteChip, RuleChip, S
 import Actions from "./Actions";
 import { review, type Contact, type Detail } from "./api";
 import Evidence from "./Evidence";
+import Pipeline, { type PipelineItem } from "../ui/Pipeline";
+import TimeTravel from "./TimeTravel";
 
 const contact = (c: Contact) => [c.display_name, c.phone, c.email].filter(Boolean).join(", ") || "no contact details given";
 
@@ -33,6 +35,15 @@ function Signals({ s }: { s: NonNullable<Detail["confidence_signals"]> }) {
   );
 }
 
+const STEP_NAME = { understand: "Understand the complaint", policy: "Check policy", recall: "Recall similar cases", duplicates: "Look for duplicates", act: "Act" } as const;
+
+/** The same steps the citizen saw, with the reasons only an officer may read. */
+const pipeline = (ticket: Detail): PipelineItem[] =>
+  ticket.progress.steps.map((s) => ({
+    key: s.key, state: s.state, ok: s.ok, rules: s.rules, title: STEP_NAME[s.key], detail: s.reason,
+    meta: s.ts ? `${new Date(s.ts).toLocaleTimeString("en-IN")}${s.confidence != null ? ` · confidence ${Math.round(s.confidence * 100)}%` : ""}` : undefined,
+  }));
+
 const Block = ({ children }: { children: ReactNode }) => <div className="rounded-xl border border-line p-4">{children}</div>;
 
 /** One ticket, opened over the queue: what it says, why it was routed this way, and what the officer can do. */
@@ -41,6 +52,8 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
   const [showOriginal, setShowOriginal] = useState(false);
   const [revealed, setRevealed] = useState<Contact | null>(null);
   const [failed, setFailed] = useState(false);
+  const [moment, setMoment] = useState<number | null>(null); // null follows the newest row
+  const at = Math.min(moment ?? Infinity, ticket.audit.length - 1);
   const c = ticket.citizen;
   const k = ticket.classification;
   const terms = ticket.priority_terms;
@@ -163,9 +176,15 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
       )}
       {tab === "evidence" && <Evidence ticket={ticket} auth={auth} onDone={onDone} />}
       {tab === "activity" && (
-        <ol className="mt-4 space-y-4 border-l-2 border-line pl-4 text-sm">
-          {ticket.audit.map((a) => (
-            <li key={a.audit_id} className="relative">
+        <div className="mt-4 space-y-4">
+        <Block>
+          <SectionTitle note={ticket.progress.entry === "dispute" ? "(the run after the dispute)" : undefined}>What the agents did</SectionTitle>
+          <div className="mt-3"><Pipeline items={pipeline(ticket)} /></div>
+        </Block>
+        <TimeTravel ticket={ticket} at={at} onChange={(i) => setMoment(i === ticket.audit.length - 1 ? null : i)} />
+        <ol className="space-y-4 border-l-2 border-line pl-4 text-sm">
+          {ticket.audit.map((a, i) => (
+            <li key={a.audit_id} className={`relative transition-opacity ${i > at ? "opacity-35" : ""}`}>
               <span className="absolute -left-[1.4rem] top-1 size-2.5 rounded-full bg-brand ring-4 ring-surface" aria-hidden />
               <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-faint">
                 <ActorIcon actor={a.actor_type} /> {new Date(a.ts).toLocaleString("en-IN")} · {label(a.actor_type)} · {label(a.action)}
@@ -175,6 +194,7 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
             </li>
           ))}
         </ol>
+        </div>
       )}
     </Drawer>
   );

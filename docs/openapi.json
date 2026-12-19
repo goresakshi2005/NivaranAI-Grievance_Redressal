@@ -942,6 +942,61 @@
     }
    }
   },
+  "/api/grievances/{ticket_id}/progress": {
+   "get": {
+    "tags": [
+     "grievances"
+    ],
+    "summary": "Progress",
+    "description": "The pipeline steps for the citizen's own ticket, polled while it is being processed.",
+    "operationId": "progress_api_grievances__ticket_id__progress_get",
+    "parameters": [
+     {
+      "name": "ticket_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Ticket Id"
+      }
+     },
+     {
+      "name": "x-citizen-id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "X-Citizen-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Progress Api Grievances  Ticket Id  Progress Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/grievances/{ticket_id}/confirm": {
    "post": {
     "tags": [
@@ -1808,7 +1863,8 @@
        "set_priority",
        "escalate",
        "confirm_incident",
-       "unlink_incident"
+       "unlink_incident",
+       "close_unconfirmed"
       ],
       "title": "Action"
      },

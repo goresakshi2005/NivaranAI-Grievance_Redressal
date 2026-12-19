@@ -353,3 +353,33 @@ scenario A varies between medium and high.
 109. **In tests the neighbour signal has weight 0 by default.** The fake AI gives arbitrary categories to one test
      complaint, so real past cases would disagree with it and send every test ticket to an officer. Tests of the
      signal itself (`tests/test_phase2.py`) turn it on.
+
+## 2026-12-19 (phase 2, milestone N3)
+
+110. **The live view of the agents reads the audit log; the pipeline itself did not change** (feature #23). The
+     graph already ran as a background task after `/confirm`, so nothing had to move. `GET
+     /api/grievances/{ticket_id}/progress` returns the five steps (understand, policy, recall, duplicates, act) with
+     a state each. For a ticket that is sensitive, identity-protected or not yet classified, the citizen gets step
+     names and states only: no category, no rule, no reason. Rule ids are in the answer for ordinary tickets, but
+     the citizen screen does not print them; the officer's drawer shows the same steps with rules and reasons. A
+     run counts as finished when the last step has written its row, or when an officer has acted since (a crashed
+     run that a person took over). The screen shows a finished step for at least half a second before the next, so
+     a fast run can still be followed; it never shows a step as done before the server says so.
+111. **An unanswered resolution gets one reminder, and only a person closes it** (feature #8, plan decision 7).
+     `CONFIRM_REMINDER_DAYS` (3) after the resolution was proposed, the scheduler sends one `CONFIRM_REMINDER`
+     message and writes an audit row. After twice that, the ticket is listed on the SLA board and an officer may
+     close it with a note through a new action, `close_unconfirmed`; the citizen is then told
+     (`TICKET_CLOSED_NO_REPLY`) and can file again. Before that the action answers 409. The scheduler and the AI
+     still never set `CLOSED`.
+112. **The QR code holds the tracker link with the ticket number and nothing else** (feature #34): no name, no
+     session, no secret. A citizen is known only by the id kept in their own browser (spec 12.1), so the link opens
+     the ticket on the device it was filed from; any other device gets a plain notice and no data. Putting the
+     citizen id in the code would have made a photo of the receipt enough to read the complaint. Package:
+     `qrcode.react` 4.2.0.
+113. **Ticket time-travel is rebuilt in the browser** from rows the officer's page already loads (feature #33):
+     status from `status_history`, escalation level from `escalations`, priority and assignee from audit rows.
+     Nothing is stored for it. One limit: the one-level priority rise at a dispute has no audit value of its own,
+     so it appears at the next decision row.
+114. **The citizen's first screen** has the headline, three steps, the start button and a field to open a complaint
+     by number. "Speak your complaint" appears only while speech-to-text is on. The consent notice from the plan
+     comes with feature #17 (N8), which defines what is consented to.

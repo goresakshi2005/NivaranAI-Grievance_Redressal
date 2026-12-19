@@ -16,6 +16,7 @@ from app.db.models import Category, CategoryStats, Escalation, History, Ticket
 from app.db.session import SessionLocal
 from app.observability import flush, label_trace, observe, trace
 from app.services.audit import write_audit
+from app.services.reminders import send_reminders
 from app.services.identity import mask_pii
 from app.services.places import same_locality
 from app.tools.registry import ESCALATABLE, Actor, raise_escalation
@@ -234,7 +235,10 @@ def run_predictor(now: dt.datetime | None = None) -> dict:
     escalated = _escalate(due, scores) if due else []
     if escalated or hotspots:
         log.info("sla run: %d tickets, escalated %s, %d new hotspots", len(scores), escalated, hotspots)
-    return {"evaluated": len(scores), "escalated": escalated, "new_hotspots": hotspots}
+    reminded = send_reminders(now)
+    if reminded:
+        log.info("sla run: reminded %s to confirm", reminded)
+    return {"evaluated": len(scores), "escalated": escalated, "new_hotspots": hotspots, "reminded": reminded}
 
 
 def _escalate(due: list[tuple[str, Risk, int]], scores: list[tuple[str, Risk]]) -> list[str]:

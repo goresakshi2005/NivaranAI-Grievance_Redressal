@@ -56,6 +56,22 @@ export type ComplaintDetail = Complaint & {
   notifications: { channel: string; message: string; ts: string; delivered: boolean }[];
 };
 
+export type StepState = "done" | "running" | "waiting" | "skipped";
+export type StepKey = "understand" | "policy" | "recall" | "duplicates" | "act";
+/** One pipeline step. A ticket that is or might be sensitive carries `key` and `state` only. */
+export type ProgressStep = {
+  key: StepKey;
+  state: StepState;
+  ok?: boolean;
+  rules?: string[];
+  facts?: { category?: string | null; route?: "auto" | "human" | null; cases?: number; linked?: boolean; department?: string | null };
+  reason?: string;
+  action?: string;
+  ts?: string;
+  confidence?: number | null;
+};
+export type Progress = { ticket_id: string; entry: "new" | "dispute"; finished: boolean; restricted: boolean; steps: ProgressStep[] };
+
 export type TraceLink = { ticket_id: string; trace_url: string; route: "auto" | "human"; primary_rule: string; created_at: string };
 
 export class ApiError extends Error {
@@ -112,6 +128,8 @@ export const api = {
   complaints: (citizenId: string) => request<Complaint[]>("/api/grievances", { headers: { "X-Citizen-Id": citizenId } }),
   complaint: (citizenId: string, id: string) =>
     request<ComplaintDetail>(`/api/grievances/${id}`, { headers: { "X-Citizen-Id": citizenId } }),
+  progress: (citizenId: string, id: string) =>
+    request<Progress>(`/api/grievances/${id}/progress`, { headers: { "X-Citizen-Id": citizenId } }),
   why: (citizenId: string, id: string) => request<WhyCard>(`/api/grievances/${id}/why`, { headers: { "X-Citizen-Id": citizenId } }),
   dispute: (citizenId: string, id: string, reason_text: string) =>
     post<{ status: string }>(`/api/grievances/${id}/dispute`, { reason_text }, citizenId),

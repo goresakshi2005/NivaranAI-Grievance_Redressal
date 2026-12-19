@@ -1,6 +1,7 @@
 """Officer review queue and actions (spec 11.4)."""
 from __future__ import annotations
 
+import datetime as dt
 import secrets
 from typing import Literal
 
@@ -20,9 +21,11 @@ from app.services.audit import write_audit
 from app.services.identity import mask_pii
 from app.services.incidents import display_id, unlink
 from app.services.priority import LEVELS, terms
+from app.services.progress import pipeline_progress
+from app.services.reminders import can_close_unconfirmed
 from app.services.sla_predictor import risk_label
 from app.services.status import PolicyViolation, can_change
-from app.tools.registry import Actor, propose_resolution, raise_escalation, run_assignment, update_status
+from app.tools.registry import Actor, propose_resolution, raise_escalation, run_assignment, safely_notify, update_status
 
 
 def require_officer(authorization: str = Header(default="")) -> str:
@@ -190,6 +193,8 @@ def detail(ticket_id: str, role: str = Depends(require_officer), db: Session = D
         "disputes": [{"reason": mask_pii(d.reason_text, names), "ts": d.ts.isoformat()} for d in disputes],
         "needs_summary": ticket.description_redacted == NOT_REDACTED,
         "resolution_text": ticket.resolution_text,
+        "progress": pipeline_progress(db, ticket, full=True),
+        "can_close_unconfirmed": can_close_unconfirmed(ticket, dt.datetime.now(dt.UTC)),
         "demo_mode": settings.DEMO_MODE,
     }
 
@@ -215,7 +220,7 @@ class ActionIn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
         "approve_assignment", "override_department", "resolve", "reject", "add_note", "set_priority", "escalate",
-        "confirm_incident", "unlink_incident",
+        "confirm_incident", "unlink_incident", "close_unconfirmed",
     ]
     department_id: str | None = None
     resolution_text: str | None = Field(default=None, max_length=2000)
@@ -281,6 +286,18 @@ def act(
         db.rollback()
         propose_resolution(ticket_id, text, actor)
         reason = "Proposed a resolution to the citizen."
+
+    elif body.action == "close_unconfirmed":
+        note = _need(body.note, "write a note")
+        if not can_close_unconfirmed(ticket, dt.datetime.now(dt.UTC)):
+            raise PolicyViolation(
+                "An officer may close an unconfirmed resolution only after the citizen was reminded and "
+                f"{2 * settings.CONFIRM_REMINDER_DAYS} days have passed with no answer."
+            )
+        db.rollback()
+        update_status(ticket_id, "CLOSED", actor, note)
+        safely_notify(ticket_id, "TICKET_CLOSED_NO_REPLY", Actor("AI_SYSTEM", "notifier"))
+        reason = "Closed: the citizen did not answer the proposed resolution or the reminder."
 
     elif body.action == "reject":
         note = _need(body.note, "give the citizen a reason")

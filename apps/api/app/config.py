@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     DEDUP_WINDOW_MIN_HOURS: int = 48  # the window follows the category's usual time to fix, within these limits
     DEDUP_WINDOW_MAX_HOURS: int = 336
     RECURRENCE_WINDOW_DAYS: int = 30
+    # Days after a proposed resolution before the citizen is reminded once. After twice that an officer may close it.
+    CONFIRM_REMINDER_DAYS: int = 3
     RECURRENCE_MIN_COUNT: int = 3
     SLA_RISK_ESCALATE_AT: float = 0.80
     SLA_ESCALATE_MIN_ELAPSED: float = 0.75  # share of the SLA that must have passed, docs/DECISIONS.md #63

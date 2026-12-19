@@ -14,6 +14,7 @@ from app.db.session import get_db
 from app.routers.intake import current_citizen
 from app.services.audit import write_audit
 from app.services.priority import raise_label
+from app.services.progress import pipeline_progress
 from app.services.status import set_status
 from app.services.why_card import why_card
 from app.tools.registry import Actor, safely_notify, update_status
@@ -75,6 +76,12 @@ def get_own(ticket_id: str, citizen: Citizen = Depends(current_citizen), db: Ses
         "out_of_scope_suspected": ticket.out_of_scope_suspected and ticket.category_id is None,
         "can_explain": ticket.status != "SUBMITTED",  # GET .../why; before that the routing is not decided
     }
+
+
+@router.get("/{ticket_id}/progress")
+def progress(ticket_id: str, citizen: Citizen = Depends(current_citizen), db: Session = Depends(get_db)) -> dict:
+    """The pipeline steps for the citizen's own ticket, polled while it is being processed."""
+    return pipeline_progress(db, _own_ticket(db, ticket_id, citizen), full=False)
 
 
 @router.post("/{ticket_id}/confirm")

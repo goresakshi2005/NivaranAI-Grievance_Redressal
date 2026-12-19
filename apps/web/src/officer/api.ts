@@ -1,5 +1,5 @@
 // Officer endpoints (spec 11.4). Demo auth: one shared token, kept for this browser tab only.
-import { ApiError } from "../shared/api";
+import { ApiError, type Progress } from "../shared/api";
 
 export type RiskLabel = "LOW" | "MEDIUM" | "HIGH";
 
@@ -67,6 +67,7 @@ export type AuditRow = {
   confidence: number | null;
   rule_id: string | null;
   reason: string;
+  output: Record<string, unknown> | null;
 };
 
 export type Contact = { display_name: string | null; phone: string | null; email: string | null };
@@ -99,6 +100,9 @@ export type Detail = Packet & {
   original_text: string | null;
   rules: { id: string; meaning: string }[];
   audit: AuditRow[];
+  status_history: { to_status: string; ts: string }[];
+  progress: Progress;
+  can_close_unconfirmed: boolean;
   retrieved_cases: PastCase[];
   webhooks: { id: number; kind: string; mock_webhook_id: string; response_code: number | null; ts: string }[];
   escalations: { id: number; kind: string; level: number; reason: string; ts: string }[];
@@ -138,10 +142,12 @@ export type Board = {
   slowest_categories: { category: string; past_breach_rate: number }[];
   escalates_at: { risk_score: number; sla_used: number };
   hotspot_rule: { count: number; days: number };
+  awaiting_confirmation: { ticket_id: string; department: string | null; resolved_at: string; reminded_at: string; days_waiting: number }[];
+  confirm_reminder_days: number;
 };
 
 export type ActionBody = {
-  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority" | "escalate" | "confirm_incident" | "unlink_incident";
+  action: "approve_assignment" | "override_department" | "resolve" | "reject" | "add_note" | "set_priority" | "escalate" | "confirm_incident" | "unlink_incident" | "close_unconfirmed";
   department_id?: string;
   resolution_text?: string;
   note?: string;

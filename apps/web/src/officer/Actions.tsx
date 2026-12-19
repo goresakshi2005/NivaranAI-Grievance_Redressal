@@ -35,6 +35,7 @@ const LABEL: Record<Kind, string> = {
   reject: "Reject",
   set_priority: "Set priority",
   add_note: "Add note",
+  close_unconfirmed: "Close: citizen did not answer",
 };
 
 const TEXT: Partial<Record<Kind, string>> = {
@@ -42,6 +43,7 @@ const TEXT: Partial<Record<Kind, string>> = {
   reject: "Reason (shown to the citizen)",
   escalate: "Reason (sent to the department, no names or phone numbers)",
   add_note: "Note (officers only)",
+  close_unconfirmed: "Why it is being closed (kept in the audit log)",
 };
 
 type Props = { ticket: Detail; auth: string; onDone: () => Promise<void> };
@@ -59,6 +61,8 @@ export default function Actions({ ticket, auth, onDone }: Props) {
   }, []);
 
   const actions = available(ticket.status).filter((kind) => kind !== "escalate" || ticket.sla.escalation_level < 2);
+  // Offered only once the citizen was reminded and has still not answered. The API checks the same thing.
+  if (ticket.can_close_unconfirmed) actions.push("close_unconfirmed");
   // The status can change while a form is open (another officer, or the department).
   const current = open && actions.includes(open) ? open : null;
   const needsSummary = current === "approve_assignment" && ticket.needs_summary;

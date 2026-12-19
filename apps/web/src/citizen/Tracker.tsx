@@ -1,12 +1,13 @@
 import { ChevronLeft, Mail, MessageCircle } from "lucide-react";
 import { useState } from "react";
-import { api, type ComplaintDetail, type TicketStatus, type WhyCard } from "../shared/api";
+import { api, ApiError, type ComplaintDetail, type TicketStatus, type WhyCard } from "../shared/api";
 import type { Language, Strings } from "../shared/i18n";
 import { usePolling } from "../shared/usePolling";
 import { Button, CARD, INPUT, Notice } from "../ui/kit";
 import { StatusPill } from "../ui/status";
 import Stepper from "../ui/Stepper";
 import { storage } from "./storage";
+import TrackQr from "./TrackQr";
 
 const LOCALE: Record<Language, string> = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" };
 
@@ -30,7 +31,8 @@ type Props = { language: Language; t: Strings; selected: string | null; onSelect
 
 export default function Tracker({ language, t, selected, onSelect }: Props) {
   const citizenId = storage.citizenId();
-  if (!citizenId) return <p className="py-10 text-center text-muted">{t.none}</p>;
+  // A link opened on another phone: this browser never filed anything, so it may not see the ticket.
+  if (!citizenId) return <p className="py-10 text-center text-muted">{selected ? t.trackOtherDevice : t.none}</p>;
   return selected ? (
     <Detail key={selected} {...{ citizenId, language, t }} id={selected} onBack={() => onSelect(null)} />
   ) : (
@@ -80,9 +82,10 @@ function Detail({ citizenId, id, language, t, onBack }: { citizenId: string; id:
   return (
     <div className="space-y-4 py-5">
       <Button variant="ghost" size="sm" className="-ml-2" onClick={onBack}><ChevronLeft className="size-4" aria-hidden />{t.back}</Button>
-      {(error !== null || failed) && <LoadError t={t} />}
+      {error instanceof ApiError && error.status === 404 ? <Notice tone="warn" data-testid="not-yours">{t.trackOtherDevice}</Notice> : (error !== null || failed) && <LoadError t={t} />}
       {data && <DetailView {...{ data, language, t, saving }} onConfirm={() => void answer(() => api.confirmResolved(citizenId, id))}
           onDispute={(reason) => void answer(() => api.dispute(citizenId, id, reason))} />}
+      {data && <section className={`${CARD} p-4`}><TrackQr ticketId={data.ticket_id} t={t} /></section>}
       {data?.can_explain && <Why key={`${data.status}:${data.status_history.length}`} load={() => api.why(citizenId, id)} t={t} />}
     </div>
   );

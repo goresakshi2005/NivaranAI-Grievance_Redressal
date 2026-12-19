@@ -55,6 +55,16 @@ NOTIFICATIONS = {
         "hi": "आपकी शिकायत {ticket_id} बंद कर दी गई है। पुष्टि के लिए धन्यवाद।",
         "mr": "तुमची तक्रार {ticket_id} बंद करण्यात आली आहे. पुष्टी केल्याबद्दल धन्यवाद.",
     },
+    "CONFIRM_REMINDER": {
+        "en": "Reminder: your complaint {ticket_id} was reported as resolved. Please open the app and tell us whether it is fixed.",
+        "hi": "याद दिलाना: आपकी शिकायत {ticket_id} हल होने की सूचना मिली थी। कृपया ऐप खोलकर बताइए कि समस्या ठीक हुई या नहीं।",
+        "mr": "आठवण: तुमची तक्रार {ticket_id} सोडवली असल्याचे कळवले होते. कृपया अ‍ॅप उघडून समस्या सुटली का ते सांगा.",
+    },
+    "TICKET_CLOSED_NO_REPLY": {
+        "en": "Your complaint {ticket_id} was closed by an officer because we did not hear back from you. If the problem is not fixed, please file it again and mention this number.",
+        "hi": "आपकी ओर से उत्तर न मिलने के कारण अधिकारी ने शिकायत {ticket_id} बंद कर दी है। यदि समस्या ठीक नहीं हुई है, तो कृपया इसे दोबारा दर्ज करें और यह क्रमांक बताएँ।",
+        "mr": "तुमच्याकडून उत्तर न आल्यामुळे अधिकाऱ्यांनी तक्रार {ticket_id} बंद केली आहे. समस्या सुटली नसेल, तर कृपया ती पुन्हा नोंदवा आणि हा क्रमांक सांगा.",
+    },
     "TICKET_REOPENED": {
         "en": "Your complaint {ticket_id} has been reopened and sent to an officer.",
         "hi": "आपकी शिकायत {ticket_id} फिर से खोली गई है और अधिकारी को भेजी गई है।",
