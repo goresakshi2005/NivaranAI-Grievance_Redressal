@@ -286,3 +286,17 @@ scenario A varies between medium and high.
     CRITICAL in the first real run, so the sensitive ones did not stand out. It also settles a contradiction: spec 16
     expects HIGH for scenario A, while the spec's formula gives it 45 to 48 points. A label still never drops below the
     category's own level. This replaces the note in #85.
+
+## 2026-12-19 (phase 2, milestone N0; plan in docs/FEATURE_PLAN.md)
+
+97. **Phase 2 adds tables and columns; it renames and removes nothing.** New tables: `insights`, `attachments`,
+    `work_orders`, `eval_runs`. New columns: seven on `tickets` (`confidence_signals`, `out_of_scope_suspected`,
+    `repeat_of`, `lat`, `lon`, `transcript_corrected`, `confirm_reminded_at`) and three on `citizens` (`consent_at`,
+    `consent_version`, `erased_at`). They are added with `ADD COLUMN IF NOT EXISTS` at the end of `schema.sql`, so an
+    existing database is upgraded on the next start with no data loss. The spec's tables are unchanged. Approved by
+    the team on 19 Dec with the plan.
+98. **Every AI call's token counts are kept in its audit row**, as `output.usage` (`input`, `output`, and cache
+    counts when the provider reports them). They are counts only, never text. When an answer was asked for twice
+    (#94), only the call that answered is counted. Used later for the cost-per-complaint figure.
+99. **Settings are added by the milestone that first uses them**, not all at once in N0 as the plan said. A setting
+    nothing reads is a setting nobody has tested.

@@ -19,7 +19,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 
 def apply_schema() -> None:
-    """Execute schema.sql. Every statement is CREATE ... IF NOT EXISTS, so this is safe on every start."""
+    """Execute schema.sql. Every statement is CREATE or ADD COLUMN ... IF NOT EXISTS, so this is safe on every start."""
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with engine.begin() as conn:
         conn.exec_driver_sql(sql)

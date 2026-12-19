@@ -17,7 +17,7 @@ from app.db.models import AuditLog, Category, Department, Ticket
 from app.i18n.templates import WHY, WHY_REASON, localized
 from app.observability import flush, trace
 from app.services.audit import write_audit
-from app.services.llm import LLMUnavailable, call_structured
+from app.services.llm import LLMUnavailable, call_structured, usage_field
 
 PROMPT = Path(__file__).resolve().parents[1] / "agents" / "prompts" / "why_card.md"
 LANGUAGES = {"en": "English", "hi": "Hindi (Devanagari script)", "mr": "Marathi (Devanagari script)"}
@@ -66,7 +66,7 @@ def _acceptable(text: str, facts: dict, language: str) -> bool:
     return bool(text.strip()) and numbers <= allowed and script_ok and len(text) <= MAX_CHARACTERS
 
 
-def _ask_ai(ticket: Ticket, facts: dict) -> tuple[str, str]:
+def _ask_ai(ticket: Ticket, facts: dict) -> tuple[str, str, dict[str, int]]:
     user = "\n".join([
         f"category: {facts['category']}",
         f"department: {facts['department'] or 'not assigned yet'}",
@@ -79,7 +79,7 @@ def _ask_ai(ticket: Ticket, facts: dict) -> tuple[str, str]:
         _template().replace("{language}", LANGUAGES[ticket.language]), user, WhyCard, effort="medium", max_tokens=MAX_TOKENS,
         name="why_card_agent", trace_view=lambda card: {"input": user, "output": card.model_dump()},
     )
-    return answer.output.text.strip(), answer.model
+    return answer.output.text.strip(), answer.model, answer.usage
 
 
 def why_card(db: Session, ticket: Ticket) -> dict:
@@ -106,12 +106,12 @@ def why_card(db: Session, ticket: Ticket) -> dict:
             affected_record=f"tickets/{ticket.ticket_id}",
         )
         try:
-            ai_text, model = _ask_ai(ticket, facts)
+            ai_text, model, usage = _ask_ai(ticket, facts)
             if _acceptable(ai_text, facts, ticket.language):
-                text, outcome = ai_text, dict(action="explained", model=model, output={"facts": key, "text": ai_text},
+                text, outcome = ai_text, dict(action="explained", model=model, output={"facts": key, "text": ai_text, **usage_field(usage)},
                                               reason="Explained the routing to the citizen from the recorded facts.")
             else:
-                outcome = dict(action="explanation_refused", model=model,
+                outcome = dict(action="explanation_refused", model=model, output=usage_field(usage) or None,
                                reason="The AI text did not match the facts given, so the fixed text was shown.")
         except LLMUnavailable as exc:
             if exc.code != "no_api_key":

@@ -140,6 +140,7 @@ def test_audit_rows_are_complete_and_hold_no_pii(chat, fake_llm, db):
     rows = db.scalars(select(AuditLog).where(AuditLog.ticket_id == ticket_id).order_by(AuditLog.audit_id)).all()
     assert [(r.actor_type, r.step) for r in rows[:2]] == [("AI_SYSTEM", "intake"), ("CITIZEN", "citizen:confirm")]
     assert rows[0].model == "fake-model" and rows[0].reason
+    assert rows[0].output["usage"] == {"input": 11, "output": 7}
     dump = " ".join(str(r.as_dict()) for r in rows)
     for secret in ("Ramesh", "9876543210", "a@b.in", "रमेश"):
         assert secret not in dump

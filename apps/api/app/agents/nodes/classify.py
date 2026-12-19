@@ -15,7 +15,7 @@ from app.db.models import Category
 from app.db.session import SessionLocal
 from app.observability import WITHHELD
 from app.services.audit import write_audit
-from app.services.llm import LLMUnavailable, call_structured
+from app.services.llm import LLMUnavailable, call_structured, usage_field
 
 PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "classify.md"
 MAX_TOKENS = 1024
@@ -67,6 +67,7 @@ class Decision:
     result: Classification
     model: str
     model_confidence: float
+    usage: dict[str, int]
     text_public: bool  # known, non-sensitive category and redacted text: the public trace may show it
 
 
@@ -99,7 +100,7 @@ def decide_category(draft: dict) -> Decision:
     result = post_validate(answer.output, known_ids)
     rationale = result.rationale if redacted else "Matched from the citizen's original text (not quoted here)."
     return Decision(
-        result.model_copy(update={"rationale": rationale or "No reason given."}), answer.model, answer.output.confidence,
+        result.model_copy(update={"rationale": rationale or "No reason given."}), answer.model, answer.output.confidence, answer.usage,
         redacted and result.category_id in routine,
     )
 
@@ -132,7 +133,8 @@ def classify(state: GraphState) -> GraphState:
         write_audit(
             db, **audit, model=decision.model, confidence=result.confidence,
             action="classified" if result.category_id else "no_category",
-            output={"category_id": result.category_id, "alternatives": alternatives, "model_confidence": decision.model_confidence},
+            output={"category_id": result.category_id, "alternatives": alternatives, "model_confidence": decision.model_confidence,
+                    **usage_field(decision.usage)},
             reason=result.rationale,
         )
         db.commit()

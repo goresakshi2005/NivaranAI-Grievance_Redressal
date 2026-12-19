@@ -8,7 +8,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Generic, TypeVar
@@ -58,6 +58,13 @@ class LLMUnavailable(Exception):
 class LLMResult(Generic[T]):
     output: T
     model: str  # the model that actually answered
+    # Token counts of the call that answered, e.g. {"input": 900, "output": 120}. Kept in the audit row for cost figures.
+    usage: dict[str, int] = field(default_factory=dict, compare=False)
+
+
+def usage_field(usage: dict[str, int]) -> dict:
+    """For an audit row's `output`: nothing when the provider gave no counts."""
+    return {"usage": usage} if usage else {}
 
 
 # --- shared ------------------------------------------------------------------------------------------------------
@@ -145,8 +152,10 @@ def ask_for_tools(prompt: str, user: str, tools: list[dict]) -> list[tuple[str, 
         return ask(system, user, tools)
 
 
-def _record_usage(generation: Observation, **counts: int | None) -> None:
-    generation.update(usage_details={k: v for k, v in counts.items() if v})
+def _record_usage(generation: Observation, **counts: int | None) -> dict[str, int]:
+    usage = {k: v for k, v in counts.items() if v}
+    generation.update(usage_details=usage)
+    return usage
 
 
 # --- Gemini ------------------------------------------------------------------------------------------------------
@@ -186,11 +195,12 @@ def _ask_gemini(system: str, user: str, schema: type[T], effort: str, max_tokens
         config=_gemini_config(system, effort, max_tokens, response_mime_type="application/json",
                               response_json_schema=schema.model_json_schema()),
     )
+    usage: dict[str, int] = {}
     if u := resp.usage_metadata:
-        _record_usage(generation, input=u.prompt_token_count, output=(u.candidates_token_count or 0) + (u.thoughts_token_count or 0),
+        usage = _record_usage(generation, input=u.prompt_token_count, output=(u.candidates_token_count or 0) + (u.thoughts_token_count or 0),
                       cache_read_input_tokens=u.cached_content_token_count)
     _check_gemini(resp)
-    return LLMResult(output=schema.model_validate_json(resp.text or ""), model=resp.model_version or settings.GEMINI_MODEL)
+    return LLMResult(output=schema.model_validate_json(resp.text or ""), model=resp.model_version or settings.GEMINI_MODEL, usage=usage)
 
 
 def _tools_from_gemini(system: str, user: str, tools: list[dict]) -> list[tuple[str, dict]]:
@@ -228,14 +238,14 @@ def _ask_claude(system: str, user: str, schema: type[T], effort: str, max_tokens
         betas=[FALLBACK_BETA],
         fallbacks="default",
     )
-    _record_usage(generation, input=resp.usage.input_tokens, output=resp.usage.output_tokens,
+    usage = _record_usage(generation, input=resp.usage.input_tokens, output=resp.usage.output_tokens,
                   cache_read_input_tokens=resp.usage.cache_read_input_tokens,
                   cache_creation_input_tokens=resp.usage.cache_creation_input_tokens)
     if resp.stop_reason in ("refusal", "max_tokens"):
         raise LLMUnavailable(resp.stop_reason)
     if resp.parsed_output is None:
         raise LLMUnavailable("invalid_output")
-    return LLMResult(output=resp.parsed_output, model=resp.model)
+    return LLMResult(output=resp.parsed_output, model=resp.model, usage=usage)
 
 
 def _tools_from_claude(system: str, user: str, tools: list[dict]) -> list[tuple[str, dict]]:

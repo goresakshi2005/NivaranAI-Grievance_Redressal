@@ -15,7 +15,7 @@ from app.db.models import History, Ticket
 from app.db.session import SessionLocal
 from app.services.audit import write_audit
 from app.services.embeddings import embed_text
-from app.services.llm import LLMUnavailable, call_structured
+from app.services.llm import LLMUnavailable, call_structured, usage_field
 
 PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "evidence.md"
 MAX_TOKENS = 1024
@@ -80,6 +80,7 @@ def case_memory(state: GraphState) -> GraphState:
 
     summary: EvidenceSummary | None = None
     model = error = None
+    usage: dict[str, int] = {}
     redacted = draft["description_redacted"]
     if redacted == NOT_REDACTED or state.get("errors"):
         reason = f"Found {len(cases)} similar past cases. The AI was not available to summarise them."
@@ -90,7 +91,7 @@ def case_memory(state: GraphState) -> GraphState:
                 _prompt(), user, EvidenceSummary, max_tokens=MAX_TOKENS, name="case_memory_agent",
                 trace_view=lambda raw: {"input": user, "output": raw.model_dump()} if state.get("text_public") else {},
             )
-            summary, model = validate_evidence(answer.output, cases), answer.model
+            summary, model, usage = validate_evidence(answer.output, cases), answer.model, answer.usage
             reason = f"Found {len(cases)} similar past cases and summarised them as evidence for the officer."
         except LLMUnavailable as exc:
             model, error = settings.llm_model, f"case_memory:{exc.code}"
@@ -102,7 +103,7 @@ def case_memory(state: GraphState) -> GraphState:
             affected_record=f"tickets/{ticket_id}", input_summary=redacted,
             retrieved_case_ids=[c["grievance_id"] for c in cases], reason=reason,
             output={"evidence": summary and summary.model_dump(),
-                    "similarity": {c["grievance_id"]: c["similarity"] for c in cases}},
+                    "similarity": {c["grievance_id"]: c["similarity"] for c in cases}, **usage_field(usage)},
         )
         db.commit()
     result: GraphState = {"retrieved_cases": cases, "evidence_summary": summary and summary.model_dump()}

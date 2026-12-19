@@ -48,6 +48,7 @@ def test_request_shape_and_parsed_result(api):
     result = llm.call_structured("SYS", "USER", Out)
     assert result.output == Out(word="ok")
     assert result.model == "claude-fallback"  # the model that answered, not the one requested
+    assert result.usage == {"input": 1, "output": 1}
     body = json.loads(seen[0].content)
     assert body["model"] == llm.settings.LLM_MODEL
     assert body["max_tokens"] == 2048

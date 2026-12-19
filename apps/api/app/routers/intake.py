@@ -21,6 +21,7 @@ from app.db.models import AuditLog, Citizen, History, IntakeSession, StatusHisto
 from app.db.session import get_db
 from app.observability import trace, trace_id_for
 from app.services import stt
+from app.services.llm import usage_field
 from app.services.audit import write_audit
 from app.services.duplicates import find_candidates
 from app.services.embeddings import embed_text
@@ -219,7 +220,7 @@ def post_message(
     write_audit(
         db, actor_type="AI_SYSTEM", actor_id="intake_agent", step="intake",
         model=result.model or settings.llm_model, input_summary=draft.description_redacted,
-        output=draft.model_dump(include=AUDIT_FIELDS), affected_record=f"intake_sessions/{session_id}",
+        output=draft.model_dump(include=AUDIT_FIELDS) | usage_field(result.usage), affected_record=f"intake_sessions/{session_id}",
         trace_id=trace_id_for(str(session_id)), **outcome,
     )
     db.commit()

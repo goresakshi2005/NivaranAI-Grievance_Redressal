@@ -12,6 +12,7 @@ missed, lets the citizen dispute a fix, and records every step in an audit log a
 |---|---|
 | Public traces | _add the Langfuse links here_ (one per demo scenario) |
 | Demo video | _add the link here_ |
+| User guide | [docs/USER_GUIDE.md](docs/USER_GUIDE.md), for citizens and officers |
 | API reference | [docs/API.md](docs/API.md), [docs/openapi.json](docs/openapi.json), live at `http://localhost:8000/docs` |
 | Design choices | [docs/DECISIONS.md](docs/DECISIONS.md) |
 

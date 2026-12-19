@@ -3,7 +3,7 @@ before any ticket exists."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -26,6 +26,7 @@ class IntakeResult:
     draft: StoredDraft
     model: str | None
     error: str | None = None
+    usage: dict[str, int] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=1)
@@ -99,4 +100,4 @@ def intake_normalise(
         draft.clarifying_question = draft.clarifying_question or intake_text("CLARIFY_DEFAULT", draft.language)
     else:
         draft.clarifying_question = None
-    return IntakeResult(draft, model=result.model)
+    return IntakeResult(draft, model=result.model, usage=result.usage)

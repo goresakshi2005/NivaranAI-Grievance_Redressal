@@ -74,6 +74,13 @@ def test_routine_ticket_goes_to_the_auto_lane(file_ticket):
     assert dt.datetime.fromisoformat(p["sla"]["due_at"]) - dt.datetime.fromisoformat(p["created_at"]) == dt.timedelta(days=5)
 
 
+def test_every_ai_step_records_its_token_counts(file_ticket, db):
+    t = file_ticket(draft(), category("C001"))
+    rows = db.scalars(select(AuditLog).where(AuditLog.ticket_id == t.id, AuditLog.step.in_(["classify", "case_memory"]))).all()
+    assert [r.step for r in rows] == ["classify", "case_memory"]
+    assert all(r.output["usage"] == {"input": 11, "output": 7} for r in rows)
+
+
 def test_classifier_prompt_lists_the_whole_master(file_ticket):
     system, _ = file_ticket(draft(), category("C001")).calls[1]
     assert "{categories}" not in system and system.count("\nC0") == 30

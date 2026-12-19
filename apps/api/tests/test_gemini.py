@@ -47,6 +47,7 @@ def test_request_shape_and_parsed_result(api):
     seen = api(lambda r: answer())
     result = llm.call_structured("SYS", "USER", Out, max_tokens=1000)
     assert result == llm.LLMResult(output=Out(word="ok"), model="gemini-x")
+    assert result.usage == {"input": 10, "output": 12}  # thinking counts as output
     assert settings.GEMINI_MODEL in str(seen[0].url) and seen[0].headers["x-goog-api-key"] == "test" and "test" not in str(seen[0].url)
     body = json.loads(seen[0].content)
     config = body["generationConfig"]

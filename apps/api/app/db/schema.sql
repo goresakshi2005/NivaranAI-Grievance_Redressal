@@ -217,3 +217,59 @@ CREATE TABLE IF NOT EXISTS intake_sessions (                       -- pre-ticket
   draft        jsonb,                                -- latest IntakeDraft
   created_at   timestamptz NOT NULL DEFAULT now()
 );
+
+-- 4. phase 2 additions (docs/FEATURE_PLAN.md, docs/DECISIONS.md #97). Nothing above is renamed or removed.
+CREATE TABLE IF NOT EXISTS insights (                              -- machine-made observations for officers
+  id          bigserial PRIMARY KEY,
+  kind        text NOT NULL,                         -- surge | quiet_area | repeat_failure | incident_brief | daily_briefing
+  scope       jsonb NOT NULL,                        -- {category_id, taluka, locality, incident_id, ticket_ids, day}
+  title       text NOT NULL,
+  body        text NOT NULL,                         -- no PII
+  score       numeric,
+  made_by     text NOT NULL,                         -- SCHEDULER | AI_SYSTEM
+  model       text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  dismissed   boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS insights_kind_idx ON insights (kind, created_at);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id          bigserial PRIMARY KEY,
+  ticket_id   text REFERENCES tickets,
+  kind        text NOT NULL,                         -- citizen_before | officer_after
+  file_name   text NOT NULL,                         -- random name on disk, never the uploaded name
+  mime        text NOT NULL,
+  bytes       int NOT NULL,
+  uploaded_by text NOT NULL,
+  ts          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS work_orders (
+  id            bigserial PRIMARY KEY,
+  ticket_id     text REFERENCES tickets,
+  department_id text REFERENCES departments,
+  status        text NOT NULL DEFAULT 'ISSUED',      -- ISSUED | ACCEPTED | IN_PROGRESS | DONE
+  note          text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS eval_runs (
+  id          bigserial PRIMARY KEY,
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  status      text NOT NULL,                         -- RUNNING | DONE | FAILED
+  progress    jsonb NOT NULL DEFAULT '{}',
+  result      jsonb
+);
+
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS confidence_signals     jsonb;      -- the parts of the computed confidence
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS out_of_scope_suspected boolean NOT NULL DEFAULT false;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS repeat_of              text;       -- an earlier closed ticket for the same problem
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS lat                    numeric;    -- rounded to 3 decimals; never logged or traced
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS lon                    numeric;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS transcript_corrected   text;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS confirm_reminded_at    timestamptz;
+ALTER TABLE citizens ADD COLUMN IF NOT EXISTS consent_at      timestamptz;
+ALTER TABLE citizens ADD COLUMN IF NOT EXISTS consent_version text;
+ALTER TABLE citizens ADD COLUMN IF NOT EXISTS erased_at       timestamptz;

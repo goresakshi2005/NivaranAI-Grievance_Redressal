@@ -111,6 +111,9 @@ class Citizen(Base):
     email: Mapped[str | None] = mapped_column(Text)
     preferred_language: Mapped[str] = mapped_column(Text, nullable=False, default="en")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    consent_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    consent_version: Mapped[str | None] = mapped_column(Text)
+    erased_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Ticket(Base):
@@ -151,6 +154,13 @@ class Ticket(Base):
     dispute_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    confidence_signals: Mapped[dict | None] = mapped_column(JSONB)
+    out_of_scope_suspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    repeat_of: Mapped[str | None] = mapped_column(Text)
+    lat: Mapped[Decimal | None] = mapped_column(Numeric)
+    lon: Mapped[Decimal | None] = mapped_column(Numeric)
+    transcript_corrected: Mapped[str | None] = mapped_column(Text)
+    confirm_reminded_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Incident(Base):
@@ -261,3 +271,52 @@ class IntakeSession(Base):
     turns: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     draft: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# --- 4. phase 2 additions ---------------------------------------------------------------------------
+
+class Insight(Base):
+    __tablename__ = "insights"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    score: Mapped[Decimal | None] = mapped_column(Numeric)
+    made_by: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    dismissed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class Attachment(Base):
+    __tablename__ = "attachments"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[str | None] = mapped_column(Text, ForeignKey("tickets.ticket_id"))
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    file_name: Mapped[str] = mapped_column(Text, nullable=False)
+    mime: Mapped[str] = mapped_column(Text, nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by: Mapped[str] = mapped_column(Text, nullable=False)
+    ts: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkOrder(Base):
+    __tablename__ = "work_orders"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[str | None] = mapped_column(Text, ForeignKey("tickets.ticket_id"))
+    department_id: Mapped[str | None] = mapped_column(Text, ForeignKey("departments.department_id"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="ISSUED")
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EvalRun(Base):
+    __tablename__ = "eval_runs"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    started_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    progress: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    result: Mapped[dict | None] = mapped_column(JSONB)

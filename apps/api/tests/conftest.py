@@ -68,6 +68,9 @@ def db(client) -> Iterator["Session"]:
         yield s
 
 
+FAKE_USAGE = {"input": 11, "output": 7}
+
+
 @pytest.fixture
 def fake_llm(monkeypatch) -> Callable:
     """`calls = fake_llm(reply, ...)`: each reply is a model instance to return or an exception to raise.
@@ -89,12 +92,12 @@ def fake_llm(monkeypatch) -> Callable:
             if schema is EvidenceSummary and not queue:
                 return LLMResult(
                     output=EvidenceSummary(summary="Similar cases were repaired.", typical_resolution_days=None,
-                                           cited_case_ids=[], confidence="low"), model="fake-model")
+                                           cited_case_ids=[], confidence="low"), model="fake-model", usage=FAKE_USAGE)
             reply = queue.pop(0)
             if isinstance(reply, Exception):
                 raise reply
             assert isinstance(reply, schema)
-            return LLMResult(output=reply, model="fake-model")
+            return LLMResult(output=reply, model="fake-model", usage=FAKE_USAGE)
 
         monkeypatch.setattr(intake, "call_structured", call)
         monkeypatch.setattr(classify, "call_structured", call)
