@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db.models import Category, Ticket
+from app.db.models import Category, CategoryStats, Ticket
 from app.services.incidents import FINISHED
 from app.services.places import same_locality
 
@@ -39,15 +39,27 @@ def threshold_for(taluka: str | None, locality: str | None, other_taluka: str | 
     return NO_LOCATION_THRESHOLD if not taluka else None
 
 
+def window_for(db: Session, category_id: str | None) -> dt.timedelta:
+    """How far apart two reports of one problem may be. A kind of problem that usually takes long to fix stays the
+    same problem for longer, so the window is that category's median time to resolve in the history, within limits."""
+    median = db.scalar(select(CategoryStats.median_days).where(CategoryStats.category_id == category_id)) if category_id else None
+    if median is None:
+        return dt.timedelta(hours=settings.DEDUP_WINDOW_HOURS)
+    return dt.timedelta(hours=min(max(float(median) * 24, settings.DEDUP_WINDOW_MIN_HOURS), settings.DEDUP_WINDOW_MAX_HOURS))
+
+
 def find_candidates(
     db: Session, vector: list[float], *, taluka: str | None, locality: str | None, at: dt.datetime,
-    category_id: str | None = None, exclude: str | None = None, public_only: bool = False,
+    category_id: str | None = None, exclude: str | None = None, public_only: bool = False, closed: bool = False,
 ) -> list[Candidate]:
-    """Best first. `public_only` leaves out every ticket that is, or might be, sensitive."""
-    window = dt.timedelta(hours=settings.DEDUP_WINDOW_HOURS)
-    stmt = select(Ticket, Ticket.embedding.cosine_distance(vector)).where(
-        Ticket.embedding.is_not(None), Ticket.status.not_in(FINISHED), Ticket.created_at.between(at - window, at + window)
-    )
+    """Best first. `public_only` leaves out every ticket that is, or might be, sensitive. `closed` looks instead at
+    tickets closed in the last RECURRENCE_WINDOW_DAYS: a match there means the fix did not hold."""
+    stmt = select(Ticket, Ticket.embedding.cosine_distance(vector)).where(Ticket.embedding.is_not(None))
+    if closed:
+        stmt = stmt.where(Ticket.status == "CLOSED", Ticket.closed_at >= at - dt.timedelta(days=settings.RECURRENCE_WINDOW_DAYS))
+    else:
+        window = window_for(db, category_id)
+        stmt = stmt.where(Ticket.status.not_in(FINISHED), Ticket.created_at.between(at - window, at + window))
     if category_id:
         stmt = stmt.where(Ticket.category_id == category_id)
     if exclude:

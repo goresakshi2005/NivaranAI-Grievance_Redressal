@@ -21,6 +21,9 @@ os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
 os.environ["ANTHROPIC_API_KEY"] = os.environ["GEMINI_API_KEY"] = ""
 os.environ["LLM_PROVIDER"], os.environ["LLM_MAX_CALLS_PER_MINUTE"] = "anthropic", "0"  # tests/test_gemini.py covers the other
 os.environ["SLA_JOB_INTERVAL_SECONDS"] = "0"  # tests run the predictor themselves
+# The fake AI gives whatever category a test asks for, whatever the text says, so the check against similar past cases
+# would overrule it. Tests of that check switch it on themselves (tests/test_confidence.py).
+os.environ["CONFIDENCE_W_NEIGHBOURS"] = "0"
 os.environ["LANGFUSE_PUBLIC_KEY"] = os.environ["LANGFUSE_SECRET_KEY"] = ""  # tests never send traces
 os.environ["SARVAM_API_KEY"] = ""
 os.environ["STT_PROVIDER"] = "sarvam"
@@ -28,7 +31,7 @@ os.environ["OFFICER_API_TOKEN"], os.environ["SENSITIVE_REVIEWER_TOKEN"] = "offic
 
 OPERATIONAL_TABLES = (
     "citizens, tickets, incidents, incident_links, audit_log, status_history, notifications, "
-    "webhook_deliveries, escalations, disputes, intake_sessions"
+    "webhook_deliveries, escalations, disputes, intake_sessions, insights, attachments, work_orders, eval_runs"
 )
 
 
@@ -109,6 +112,14 @@ def fake_llm(monkeypatch) -> Callable:
 
 
 @pytest.fixture(autouse=True)
+def no_request_limits_carried_over():
+    """Each test starts with empty request counts; all tests share one client address."""
+    from app.services import ratelimit
+
+    ratelimit.reset()
+
+
+@pytest.fixture(autouse=True)
 def webhook(monkeypatch):
     """No test sends a real request. Set `webhook.code` to choose the answer (None = unreachable)."""
     from app.tools import webhooks
@@ -135,6 +146,8 @@ def file_ticket(client, fake_llm, db) -> Callable:
 
     # Tickets of earlier tests leave the duplicate window, so tests do not group with each other.
     db.execute(text("UPDATE tickets SET created_at = created_at - interval '30 days'"))
+    # ... and their closing leaves the reported-again window.
+    db.execute(text("UPDATE tickets SET closed_at = closed_at - interval '60 days' WHERE closed_at IS NOT NULL"))
     db.commit()
 
     officer = {"Authorization": f"Bearer {settings.OFFICER_API_TOKEN}"}

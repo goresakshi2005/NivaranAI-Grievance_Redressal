@@ -71,6 +71,8 @@ def get_own(ticket_id: str, citizen: Citizen = Depends(current_citizen), db: Ses
         # A count only, and never for a ticket that is or might be sensitive.
         "incident_summary": {"ticket_count": incident.ticket_count}
         if incident and incident.ticket_count > 1 and not ticket.identity_protected else None,
+        # Said only while the ticket has no category: an officer may since have found the right one.
+        "out_of_scope_suspected": ticket.out_of_scope_suspected and ticket.category_id is None,
         "can_explain": ticket.status != "SUBMITTED",  # GET .../why; before that the routing is not decided
     }
 

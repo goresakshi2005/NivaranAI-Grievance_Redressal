@@ -51,7 +51,8 @@ def board(db: Session = Depends(get_db)) -> dict:
             "escalation_level": t.escalation_level,
         })
         d = departments.setdefault(t.department_id, {
-            "department": names.get(t.department_id, "None"), "open": 0, "high_risk": 0, "overdue": 0, "waiting_for_officer": 0})
+            "department": names.get(t.department_id, "None"), "open": 0, "high_risk": 0, "overdue": 0, "waiting_for_officer": 0,
+            "load": risk.load})
         d["open"] += 1
         d["high_risk"] += risk.label == "HIGH"
         d["overdue"] += risk.overdue

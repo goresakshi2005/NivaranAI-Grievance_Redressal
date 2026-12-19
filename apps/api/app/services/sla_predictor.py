@@ -107,6 +107,7 @@ class Risk:
     label: str
     elapsed: float  # share of the SLA that has passed
     overdue: bool
+    load: float = 1.0  # the department's open tickets against the average department's
 
     @property
     def should_escalate(self) -> bool:
@@ -119,13 +120,25 @@ def risk_label(score: float) -> str:
     return "HIGH" if score >= settings.SLA_RISK_ESCALATE_AT else "MEDIUM" if score >= 0.5 else "LOW"
 
 
-def assess(created_at: dt.datetime, sla_days: int, p80_days: float, breach_rate: float, now: dt.datetime) -> Risk:
+def assess(created_at: dt.datetime, sla_days: int, p80_days: float, breach_rate: float, now: dt.datetime, load: float = 1.0) -> Risk:
+    """`load` above 1 means the department holds more open tickets than the average department does right now. That
+    adds up to SLA_BACKLOG_WEIGHT; a department at or below the average changes nothing (docs/DECISIONS.md #105)."""
     age = (now - created_at).total_seconds() / 86400
     elapsed = age / sla_days
     expected = max(p80_days, age)
-    score = min(1.0, max(0.0, 0.5 * elapsed + 0.35 * expected / sla_days + 0.15 * breach_rate))
+    backlog = settings.SLA_BACKLOG_WEIGHT * min(1.0, max(0.0, load - 1.0))
+    score = min(1.0, max(0.0, 0.5 * elapsed + 0.35 * expected / sla_days + 0.15 * breach_rate + backlog))
     score = round(score, 4)
-    return Risk(score, risk_label(score), round(elapsed, 4), age > sla_days)
+    return Risk(score, risk_label(score), round(elapsed, 4), age > sla_days, round(load, 2))
+
+
+def department_load(tickets: Iterable[Ticket]) -> dict[str | None, float]:
+    """Each department's open tickets divided by the average over departments that have any."""
+    counts: dict[str | None, int] = {}
+    for t in tickets:
+        counts[t.department_id] = counts.get(t.department_id, 0) + 1
+    mean = sum(counts.values()) / len(counts) if counts else 1.0
+    return {d: n / mean for d, n in counts.items()}
 
 
 def _statistics(db: Session) -> tuple[dict[str, tuple[float, float]], tuple[float, float]]:
@@ -142,8 +155,9 @@ def _statistics(db: Session) -> tuple[dict[str, tuple[float, float]], tuple[floa
 
 def assess_open_tickets(db: Session, now: dt.datetime) -> list[tuple[Ticket, Risk]]:
     per_category, overall = _statistics(db)
-    tickets = db.scalars(select(Ticket).where(Ticket.status.in_(ESCALATABLE), Ticket.sla_days > 0).order_by(Ticket.created_at))
-    return [(t, assess(t.created_at, t.sla_days, *per_category.get(t.category_id, overall), now)) for t in tickets]
+    tickets = db.scalars(select(Ticket).where(Ticket.status.in_(ESCALATABLE), Ticket.sla_days > 0).order_by(Ticket.created_at)).all()
+    load = department_load(tickets)
+    return [(t, assess(t.created_at, t.sla_days, *per_category.get(t.category_id, overall), now, load[t.department_id])) for t in tickets]
 
 
 # --- recurrence -----------------------------------------------------------------------------------------------

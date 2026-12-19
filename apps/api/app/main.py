@@ -67,8 +67,11 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
-    code = {404: "not_found", 401: "unauthorized", 403: "forbidden", 409: "conflict"}.get(exc.status_code, "http_error")
-    return _error(exc.status_code, code, str(exc.detail))
+    code = {404: "not_found", 401: "unauthorized", 403: "forbidden", 409: "conflict", 429: "too_many_requests"}.get(
+        exc.status_code, "http_error")
+    response = _error(exc.status_code, code, str(exc.detail))
+    response.headers.update(exc.headers or {})  # e.g. Retry-After
+    return response
 
 
 @app.exception_handler(PolicyViolation)

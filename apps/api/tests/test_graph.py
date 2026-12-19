@@ -90,7 +90,8 @@ def test_classifier_prompt_lists_the_whole_master(file_ticket):
 
 def test_ambiguous_category_goes_to_a_human(file_ticket):
     p = file_ticket(draft(), category("C001", 0.9, CategoryAlternative(category_id="C002", confidence=0.85))).packet()
-    assert p["confidence"] == 0.75 and p["gate_rule_ids"] == ["R4_LOW_CONFIDENCE"] and p["status"] == "UNDER_REVIEW"
+    # The close runner-up caps it at 0.75, and the small lead lowers the computed value further.
+    assert p["confidence"] == 0.7308 and p["gate_rule_ids"] == ["R4_LOW_CONFIDENCE"] and p["status"] == "UNDER_REVIEW"
 
 
 @pytest.mark.parametrize("reply", [category(None, 0.2), category("C999", 0.99)])

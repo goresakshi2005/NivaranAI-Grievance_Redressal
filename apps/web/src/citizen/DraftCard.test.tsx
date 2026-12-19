@@ -31,7 +31,7 @@ describe("DraftCard", () => {
     const html = render({ similar_open_count: 2 });
     expect(html).toContain(strings.mr.similarNote.replace("{count}", "2"));
     expect(confirmDisabled(html)).toBe(false);
-    expect(render()).not.toContain("bg-sky-50");
+    expect(render()).not.toContain("similar-note");
   });
   it("labels AI text, and not the fallback draft", () => {
     expect(render()).toContain(strings.mr.aiNote);

@@ -39,15 +39,28 @@ class Settings(BaseSettings):
 
     # --- policy / agents ---
     GATE_CONFIDENCE_THRESHOLD: float = 0.80
+    # How much each signal counts towards the computed confidence (docs/DECISIONS.md #103).
+    CONFIDENCE_W_MODEL: float = 0.40
+    CONFIDENCE_W_MARGIN: float = 0.15
+    CONFIDENCE_W_NEIGHBOURS: float = 0.35
+    CONFIDENCE_W_COMPLETE: float = 0.10
     RAG_TOP_K: int = 5
     DEDUP_SIMILARITY_SAME_LOCALITY: float = 0.65  # measured, docs/DECISIONS.md #49
     DEDUP_SIMILARITY_SAME_TALUKA: float = 0.90
-    DEDUP_WINDOW_HOURS: int = 72
+    DEDUP_WINDOW_HOURS: int = 72  # for a complaint without a category, or a category without history
+    DEDUP_WINDOW_MIN_HOURS: int = 48  # the window follows the category's usual time to fix, within these limits
+    DEDUP_WINDOW_MAX_HOURS: int = 336
     RECURRENCE_WINDOW_DAYS: int = 30
     RECURRENCE_MIN_COUNT: int = 3
     SLA_RISK_ESCALATE_AT: float = 0.80
     SLA_ESCALATE_MIN_ELAPSED: float = 0.75  # share of the SLA that must have passed, docs/DECISIONS.md #63
     SLA_JOB_INTERVAL_SECONDS: int = 60  # 0 switches the job off
+    SLA_BACKLOG_WEIGHT: float = 0.10  # most that an overloaded department adds to a ticket's risk
+
+    # --- abuse limits (per API process; 0 switches one off) ---
+    RATE_LIMIT_MESSAGES_PER_MINUTE: int = 30  # per citizen
+    RATE_LIMIT_TICKETS_PER_DAY: int = 30  # per citizen
+    RATE_LIMIT_CITIZENS_PER_HOUR: int = 120  # per network address
 
     # --- observability ---
     LANGFUSE_PUBLIC_KEY: str = ""

@@ -217,7 +217,8 @@ def test_board(client, water):
     assert [t["ticket_id"] for t in b["tickets"]] == [late.id, fresh.id]
     assert b["tickets"][0]["escalation_level"] == 1 and 0.8 < b["tickets"][0]["sla_used"] < 0.9
     water_department = next(d for d in b["departments"] if d["department"] == "Water Supply Department")
-    assert water_department == {"department": "Water Supply Department", "open": 1, "high_risk": 1, "overdue": 0, "waiting_for_officer": 0}
+    assert water_department == {"department": "Water Supply Department", "open": 1, "high_risk": 1, "overdue": 0, "waiting_for_officer": 0,
+                                "load": 1.0}
     assert len(b["slowest_categories"]) == 5 and b["escalates_at"] == {"risk_score": 0.8, "sla_used": settings.SLA_ESCALATE_MIN_ELAPSED}
 
 

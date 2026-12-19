@@ -13,6 +13,8 @@ class GraphState(TypedDict, total=False):
     classification_confidence: float | None
     classification_rationale: str
     alternatives: list[dict]
+    confidence_signals: dict | None  # the parts of the computed confidence
+    out_of_scope_suspected: bool  # the classifier answered, and no category fitted
     text_public: bool  # may the public trace show the redacted text? Only for a known, non-sensitive category
     # policy
     route: Literal["auto", "human"]

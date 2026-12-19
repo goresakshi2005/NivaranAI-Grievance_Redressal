@@ -22,6 +22,7 @@ from app.db.session import get_db
 from app.observability import trace, trace_id_for
 from app.services import stt
 from app.services.llm import usage_field
+from app.services.ratelimit import check as check_rate
 from app.services.audit import write_audit
 from app.services.duplicates import find_candidates
 from app.services.embeddings import embed_text
@@ -96,7 +97,8 @@ def _turn(role: str, message: str) -> dict:
 
 
 @router.post("/citizens", status_code=201)
-def create_citizen(body: CitizenIn, db: Session = Depends(get_db)) -> dict:
+def create_citizen(body: CitizenIn, request: Request, db: Session = Depends(get_db)) -> dict:
+    check_rate(f"citizens:{request.client.host if request.client else 'unknown'}", settings.RATE_LIMIT_CITIZENS_PER_HOUR, 3600)
     citizen = Citizen(citizen_id=uuid.uuid4(), **body.model_dump())
     db.add(citizen)
     db.commit()
@@ -183,6 +185,7 @@ def post_message(
     session_id: uuid.UUID, message: MessageIn | bytes = Depends(message_input), citizen: Citizen = Depends(current_citizen),
     db: Session = Depends(get_db),
 ) -> dict:
+    check_rate(f"messages:{citizen.citizen_id}", settings.RATE_LIMIT_MESSAGES_PER_MINUTE, 60)  # before any AI call is paid for
     if isinstance(message, bytes):
         row = db.get(IntakeSession, session_id)  # checked before paying for a transcription
         if row is None or row.citizen_id != citizen.citizen_id:
@@ -269,6 +272,7 @@ def confirm(
         return {"ticket_id": draft.ticket_id, "status": db.get(Ticket, draft.ticket_id).status}
     if draft.needs_clarification:
         raise HTTPException(409, "the draft still needs details before it can be submitted")
+    check_rate(f"tickets:{citizen.citizen_id}", settings.RATE_LIMIT_TICKETS_PER_DAY, 86400)
 
     edited = _apply_edits(draft, body.draft_edits, _talukas(db))
     ticket_id = next_ticket_id(db)

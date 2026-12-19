@@ -1,3 +1,4 @@
+import { Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Strings } from "../shared/i18n";
 
@@ -64,12 +65,20 @@ export default function Recorder({ t, disabled, onRecording, onBlocked }: Props)
       type="button"
       data-testid="record"
       aria-pressed={recording}
+      aria-label={recording ? t.stop : t.record}
+      title={recording ? t.stop : t.record}
       disabled={disabled}
       onClick={() => (recording ? recorder.current?.stop() : void start())}
-      className={`rounded-xl px-3 text-sm font-medium disabled:opacity-50 ${recording ? "bg-red-700 text-white" : "border border-teal-700 bg-white text-teal-800"}`}
+      className={`relative inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        recording ? "bg-danger text-white" : "border border-line-strong bg-surface text-brand-text hover:bg-brand-soft"
+      }`}
     >
-      {recording ? t.stop : `🎤 ${t.record}`}
-      {recording && <span className="block text-xs font-normal">{t.secondsLeft.replace("{n}", String(left))}</span>}
+      {recording && <span className="absolute inset-0 animate-ping rounded-xl bg-danger opacity-30" aria-hidden />}
+      {recording ? <Square className="relative size-4 fill-current" aria-hidden /> : <Mic className="size-5" aria-hidden />}
+      <span className="relative">
+        {recording ? t.stop : <span className="hidden sm:inline">{t.record}</span>}
+        {recording && <span className="block text-xs font-normal tabular-nums">{t.secondsLeft.replace("{n}", String(left))}</span>}
+      </span>
     </button>
   );
 }

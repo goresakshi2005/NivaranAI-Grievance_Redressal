@@ -300,3 +300,56 @@ scenario A varies between medium and high.
     (#94), only the call that answered is counted. Used later for the cost-per-complaint figure.
 99. **Settings are added by the milestone that first uses them**, not all at once in N0 as the plan said. A setting
     nothing reads is a setting nobody has tested.
+
+## 2026-12-19 (phase 2, milestones N1 and N2)
+
+100. **The interface uses one set of named colours, two self-hosted fonts and one icon set.** Colours are CSS
+     variables in `src/index.css` (light and dark), exposed to Tailwind as `bg-surface`, `text-muted` and so on, so
+     no screen names a raw colour. Added packages, each checked after install: `lucide-react` 1.94.0,
+     `@fontsource-variable/inter` 5.3.2, `@fontsource-variable/noto-sans-devanagari` 5.3.2. Fonts ship with the app,
+     so it works with no internet. Shared parts live in `src/ui/`. Chart, QR and map packages are installed by the
+     milestone that first draws one (same reasoning as #99).
+101. **Two things in the N1 plan were left out.** The ticket-number search in the top bar needs the officer token at
+     the shell level, which the shell does not hold; the queue's own filters cover it for now. The live microphone
+     level meter was replaced by a pulsing button and the countdown, which need no audio analysis.
+102. **The citizen changes language in place**, from a menu in the header, instead of going back to the first
+     screen. The conversation is kept.
+103. **Classification confidence is computed in code from four signals** (feature #1), because the model reports
+     about 0.95 nearly every time (#95) and rule R4 rarely fired. Signals, each 0 to 1: the model's own number; its
+     lead over the runner-up category (a lead of 0.5 or more counts as 1); the share of the `RAG_TOP_K` nearest past
+     cases filed under the chosen category; and how complete the complaint is. Weights are `CONFIDENCE_W_*`
+     (0.40, 0.15, 0.35, 0.10). A signal with nothing to measure (no history) is left out and the rest re-weighted.
+     The result is `min(model's number, weighted mean)`: code can lower the model's confidence, never raise it. The
+     parts are saved in `tickets.confidence_signals` and in the audit row, and shown to the officer.
+     Measured on the 800 past cases, leaving each case out of its own vote: the chosen-category share was 1.0 for
+     798, and the majority of five neighbours was the true category for all 800.
+     `scripts/calibrate_confidence.py` on 24 past cases with the real model: 24 right, 1 sent to an officer, the
+     same one the model's own number would have sent. So on clean history text the computed number changes nothing;
+     it matters for free wording where past cases disagree (the team's "drain" complaint: neighbours split 2 and 2).
+104. **The duplicate window depends on the category** (feature #3): the category's median days to resolve in
+     `category_stats`, in hours, kept between `DEDUP_WINDOW_MIN_HOURS` (48) and `DEDUP_WINDOW_MAX_HOURS` (336).
+     With no category or no figures, `DEDUP_WINDOW_HOURS` as before. In the present data the medians are 3.0 to
+     11.5 days, so windows are 72 to 276 hours and none is shorter than before.
+105. **Department load raises delay risk, but not with the plan's formula** (feature #4). The plan re-weighted all
+     four risk terms. Measured: typical work in progress from history is 0.10 to 0.55 tickets per department, so
+     any live count dwarfs it. Built instead: load = a department's open tickets divided by the average over
+     departments that have open tickets; only the part above 1 counts, and it adds at most `SLA_BACKLOG_WEIGHT`
+     (0.10) to the risk. A department at or below the average is scored exactly as before.
+106. **"Maybe out of scope" means the classifier answered with no category** (feature #10), not a similarity
+     cut-off as planned. Measured: similarity to department descriptions is 0.29 to 0.74 for in-scope complaints in
+     free wording and 0.23 to 0.51 for out-of-scope ones, so no cut-off separates them. The three nearest
+     departments are shown to the officer as a weak hint only. The flag never changes status: such a ticket was
+     already going to an officer. The citizen sees a note that an officer will check. The flag is not set when the
+     AI failed, and not on a dispute run.
+107. **A complaint that matches one closed in the last `RECURRENCE_WINDOW_DAYS` is marked "reported again"**
+     (feature #36): `tickets.repeat_of` holds the closed ticket, the audit row says so, and an `insights` row of
+     kind `repeat_failure` is written unless the category is sensitive or hides identity. Priority and status are
+     not changed by it; the officer sees a notice.
+108. **Requests are limited in memory, per process** (feature #18), which fits one API process and no Redis:
+     messages per citizen per minute (`RATE_LIMIT_MESSAGES_PER_MINUTE`, checked before any AI call), tickets per
+     citizen per day (`RATE_LIMIT_TICKETS_PER_DAY`) and new sessions per address per hour
+     (`RATE_LIMIT_CITIZENS_PER_HOUR`). Over the limit: 429 `too_many_requests` with `Retry-After`. A restart clears
+     the counts. Audio size and length limits already existed.
+109. **In tests the neighbour signal has weight 0 by default.** The fake AI gives arbitrary categories to one test
+     complaint, so real past cases would disagree with it and send every test ticket to an officer. Tests of the
+     signal itself (`tests/test_phase2.py`) turn it on.

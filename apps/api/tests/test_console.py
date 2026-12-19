@@ -35,6 +35,7 @@ def test_packet_explains_category_and_priority(file_ticket):
     assert p["classification"] == {
         "rationale": "Matches the subcategory.", "model": "fake-model", "by": "AI_SYSTEM",
         "alternatives": [{"category_id": "C002", "confidence": 0.3, "subcategory": "Footpath / sidewalk damage"}],
+        "nearest_departments": [],
     }
     assert p["priority_terms"] == {"severity": 30, "urgency": 12, "scope": 3, "people_reporting": 3.0}
     assert sum(p["priority_terms"].values()) == p["priority_score"]

@@ -71,6 +71,7 @@ def _classification(db: Session, ticket_id: str) -> dict | None:
     return {
         "rationale": row.reason, "model": row.model, "by": row.actor_type,
         "alternatives": [a | {"subcategory": names.get(a["category_id"])} for a in others],
+        "nearest_departments": (row.output or {}).get("nearest_departments") or [],
     }
 
 
@@ -82,7 +83,8 @@ def _packet(
     return {
         **{k: t[k] for k in (
             "ticket_id", "created_at", "status", "language", "priority_label", "priority_score", "sentiment", "urgency",
-            "taluka", "locality", "route", "gate_rule_ids", "identity_protected",
+            "taluka", "locality", "route", "gate_rule_ids", "identity_protected", "repeat_of", "out_of_scope_suspected",
+            "confidence_signals",
         )},
         "category": category and {"id": category.category_id, "name": category.category, "subcategory": category.subcategory},
         # Proposed by the category master; `assignee` stays empty until the ticket is actually assigned.

@@ -74,5 +74,13 @@
   "heardRight": "Did I hear this right? Correct it if needed, then press Send.",
   "voiceFailed": "Voice is not available right now. Please type.",
   "voiceUnclear": "I could not hear that clearly. Please try again or type.",
-  "micBlocked": "The microphone is blocked. Allow it in the browser, or type."
+  "micBlocked": "The microphone is blocked. Allow it in the browser, or type.",
+  "howTitle": "How it works",
+  "how1": "Tell us in your own words, by typing or speaking",
+  "how2": "Check the summary and submit",
+  "how3": "Follow it here until it is fixed",
+  "theme": "Switch between light and dark",
+  "forOfficers": "For officers",
+  "outOfScope": "This may be outside what this office handles. An officer will check and tell you.",
+  "tooMany": "Too many messages in a short time. Please wait a minute and try again."
 }

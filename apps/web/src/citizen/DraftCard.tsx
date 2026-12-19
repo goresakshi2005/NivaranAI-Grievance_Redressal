@@ -1,6 +1,8 @@
+import { ClipboardCheck } from "lucide-react";
 import { useState } from "react";
 import type { DraftEdits, MessageReply, Urgency } from "../shared/api";
 import { LANGUAGES, type Language, type Strings } from "../shared/i18n";
+import { Button, Field, INPUT, Notice } from "../ui/kit";
 
 type Props = {
   reply: MessageReply;
@@ -11,8 +13,6 @@ type Props = {
   /** The description is re-read by the intake agent, so its English and redacted versions stay in step. */
   onDescriptionChange: (text: string) => void;
 };
-
-const field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2";
 
 /** Editable draft (spec 12.1). Nothing is filed until Confirm. Mount with a new `key` for each reply. */
 export default function DraftCard({ reply, talukas, busy, t, onConfirm, onDescriptionChange }: Props) {
@@ -29,82 +29,78 @@ export default function DraftCard({ reply, talukas, busy, t, onConfirm, onDescri
   const descriptionChanged = description.trim() !== draft.description_original.trim();
 
   return (
-    <section className="rounded-2xl border border-teal-200 bg-white p-4 shadow-sm" aria-label={t.draftTitle}>
-      <h2 className="text-lg font-semibold">{t.draftTitle}</h2>
-      {!reply.llm_unavailable && <p className="mb-3 text-xs text-slate-500">{t.aiNote}</p>}
+    <section className="animate-rise overflow-hidden rounded-2xl border border-brand/40 bg-surface shadow-card" aria-label={t.draftTitle}>
+      <div className="flex items-start gap-3 bg-brand-soft px-4 py-3">
+        <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-brand-text" aria-hidden />
+        <div>
+          <h2 className="text-base font-semibold text-ink">{t.draftTitle}</h2>
+          {!reply.llm_unavailable && <p className="text-xs text-muted">{t.aiNote}</p>}
+        </div>
+      </div>
 
-      <div className="space-y-3 text-sm">
-        <label className="block">
-          {t.description}
-          <textarea className={field} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
-        <label className="block">
-          {t.category}
-          <input className={field} maxLength={200} value={edits.category_guess} onChange={(e) => set({ category_guess: e.target.value })} />
-        </label>
+      <div className="space-y-3 p-4">
+        <Field label={t.description}>
+          <textarea className={INPUT} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <Field label={t.category}>
+          <input className={INPUT} maxLength={200} value={edits.category_guess} onChange={(e) => set({ category_guess: e.target.value })} />
+        </Field>
         <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            {t.taluka}
-            <select className={field} value={edits.taluka ?? ""} onChange={(e) => set({ taluka: e.target.value || null })}>
+          <Field label={t.taluka}>
+            <select className={INPUT} value={edits.taluka ?? ""} onChange={(e) => set({ taluka: e.target.value || null })}>
               <option value="">{t.notSelected}</option>
               {talukas.map((name) => (
                 <option key={name}>{name}</option>
               ))}
             </select>
-          </label>
-          <label className="block">
-            {t.locality}
-            <input className={field} maxLength={200} value={edits.locality ?? ""} onChange={(e) => set({ locality: e.target.value || null })} />
-          </label>
-          <label className="block">
-            {t.urgency}
-            <select className={field} value={edits.urgency} onChange={(e) => set({ urgency: e.target.value as Urgency })}>
+          </Field>
+          <Field label={t.locality}>
+            <input className={INPUT} maxLength={200} value={edits.locality ?? ""} onChange={(e) => set({ locality: e.target.value || null })} />
+          </Field>
+          <Field label={t.urgency}>
+            <select className={INPUT} value={edits.urgency} onChange={(e) => set({ urgency: e.target.value as Urgency })}>
               {(["low", "medium", "high"] as const).map((u) => (
                 <option key={u} value={u}>
                   {t[u]}
                 </option>
               ))}
             </select>
-          </label>
-          <label className="block">
-            {t.language}
-            <select className={field} value={edits.language} onChange={(e) => set({ language: e.target.value as Language })}>
+          </Field>
+          <Field label={t.language}>
+            <select className={INPUT} value={edits.language} onChange={(e) => set({ language: e.target.value as Language })}>
               {LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code}>
                   {l.name}
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
         </div>
-      </div>
 
-      {reply.similar_open_count > 0 && (
-        <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">{t.similarNote.replace("{count}", String(reply.similar_open_count))}</p>
-      )}
-      {reply.needs_clarification && <p className="mt-3 text-sm text-amber-800">{t.needsDetails}</p>}
-      {descriptionChanged && (
-        <div className="mt-3 space-y-2">
-          <p className="text-sm text-amber-800">{t.updateHint}</p>
-          <button
-            type="button"
-            className="w-full rounded-lg border border-teal-700 px-4 py-2 font-medium text-teal-800 disabled:opacity-50"
-            disabled={busy || !description.trim()}
-            onClick={() => onDescriptionChange(description.trim())}
-          >
-            {t.updateDraft}
-          </button>
-        </div>
-      )}
-      <button
-        type="button"
-        data-testid="confirm"
-        className="mt-4 w-full rounded-lg bg-teal-700 px-4 py-3 font-medium text-white disabled:bg-slate-300"
-        disabled={busy || reply.needs_clarification || descriptionChanged}
-        onClick={() => onConfirm(edits)}
-      >
-        {busy ? t.submitting : t.confirm}
-      </button>
+        {reply.similar_open_count > 0 && (
+          <Notice tone="info" role="note" data-testid="similar-note">{t.similarNote.replace("{count}", String(reply.similar_open_count))}</Notice>
+        )}
+        {reply.needs_clarification && <Notice tone="warn" role="note">{t.needsDetails}</Notice>}
+        {descriptionChanged && (
+          <div className="space-y-2">
+            <Notice tone="warn" role="note">{t.updateHint}</Notice>
+            <Button block disabled={busy || !description.trim()} onClick={() => onDescriptionChange(description.trim())}>
+              {t.updateDraft}
+            </Button>
+          </div>
+        )}
+        <Button
+          data-testid="confirm"
+          variant="primary"
+          size="lg"
+          block
+          busy={busy}
+          disabled={busy || reply.needs_clarification || descriptionChanged}
+          onClick={() => onConfirm(edits)}
+        >
+          {busy ? t.submitting : t.confirm}
+        </Button>
+      </div>
     </section>
   );
 }

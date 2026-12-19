@@ -17,6 +17,10 @@ export type Packet = {
   gate_rule_ids: string[];
   gate_reason_text: string;
   identity_protected: boolean;
+  repeat_of: string | null;
+  out_of_scope_suspected: boolean;
+  /** The parts of the computed confidence, each 0 to 1. `neighbours` is null when there is no history. */
+  confidence_signals: { model: number; margin: number; neighbours: number | null; complete: number; combined: number } | null;
   category: { id: string; name: string; subcategory: string } | null;
   department: { id: string; name: string } | null;
   assignee: string | null;
@@ -89,6 +93,7 @@ export type Detail = Packet & {
     model: string | null;
     by: string;
     alternatives: { category_id: string; confidence: number; subcategory: string | null }[];
+    nearest_departments: { department_id: string; department: string; similarity: number }[];
   } | null;
   priority_terms: { severity: number; urgency: number; scope: number; people_reporting: number };
   original_text: string | null;
@@ -129,7 +134,7 @@ export type Board = {
     sensitive: boolean;
     coordination_case: string | null;
   }[];
-  departments: { department: string; open: number; high_risk: number; overdue: number; waiting_for_officer: number }[];
+  departments: { department: string; open: number; load: number; high_risk: number; overdue: number; waiting_for_officer: number }[];
   slowest_categories: { category: string; past_breach_rate: number }[];
   escalates_at: { risk_score: number; sla_used: number };
   hotspot_rule: { count: number; days: number };

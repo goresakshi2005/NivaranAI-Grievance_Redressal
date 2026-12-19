@@ -92,6 +92,9 @@ def policy_gate(state: GraphState) -> GraphState:
             result["department_id"] = ticket.department_id  # it may be an officer's choice; do not overrule it
         ticket.category_id = category.category_id if category else None
         ticket.classification_confidence = state.get("classification_confidence")
+        if state.get("entry") != "dispute":  # a dispute run skips classification and must not wipe what it found
+            ticket.confidence_signals = state.get("confidence_signals")
+            ticket.out_of_scope_suspected = bool(state.get("out_of_scope_suspected"))
         ticket.route = gate.route
         ticket.gate_rule_ids = gate.rule_ids
         ticket.identity_protected = gate.identity_protected

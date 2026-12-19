@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../shared/api";
+import { Button, INPUT, Notice } from "../ui/kit";
 import { review, type ActionBody, type Detail } from "./api";
 
 // Incident actions sit next to the incident itself, in TicketPanel.
@@ -96,43 +97,38 @@ export default function Actions({ ticket, auth, onDone }: Props) {
     void run(() => review.act(auth, ticket.ticket_id, body));
   }
 
-  const field = "mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5";
   return (
-    <div className="mt-4 border-t border-slate-200 pt-4">
+    <div className="text-sm">
       <div className="flex flex-wrap gap-2">
         {actions.map((kind) => (
-          <button
-            key={kind}
-            disabled={busy}
-            onClick={() => start(kind)}
-            className={`rounded-lg border px-3 py-1.5 font-medium disabled:opacity-50 ${current === kind ? "border-teal-700 bg-teal-50 text-teal-900" : "border-slate-300 bg-white"}`}
-          >
+          <Button key={kind} size="sm" disabled={busy} selected={current === kind} aria-pressed={current === kind} onClick={() => start(kind)}>
             {LABEL[kind]}
-          </button>
+          </Button>
         ))}
         {ticket.demo_mode && ["ASSIGNED", "IN_PROGRESS"].includes(ticket.status) && (
-          <button
+          <Button
             data-testid="simulate"
+            size="sm"
             disabled={busy}
             onClick={() => void run(() => review.simulateComplete(auth, ticket.ticket_id).then(() => ({})))}
-            className="rounded-lg border border-dashed border-sky-700 px-3 py-1.5 font-medium text-sky-900 disabled:opacity-50"
+            className="!border-dashed !border-info-text !text-info-text"
           >
             Demo: department completes work
-          </button>
+          </Button>
         )}
       </div>
-      {message && <p role="alert" className="mt-3 rounded bg-amber-100 px-3 py-2 text-amber-950">{message}</p>}
+      {message && <Notice tone="warn" className="mt-3">{message}</Notice>}
       {current && (
-        <div className="mt-3 max-w-xl space-y-3 rounded-lg bg-slate-50 p-3">
+        <div className="mt-3 max-w-xl animate-rise space-y-3 rounded-xl border border-line bg-surface p-4">
           {current === "approve_assignment" && (
             <p>
               Assign to <strong>{ticket.department?.name ?? "no department yet: use Change department first"}</strong> and send a mock work order.
             </p>
           )}
           {needsChoice && (
-            <label className="block">
+            <label className="block font-medium text-muted">
               {current === "set_priority" ? "Priority" : "New department (you approve it afterwards)"}
-              <select className={field} value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <select className={INPUT} value={choice} onChange={(e) => setChoice(e.target.value)}>
                 <option value="">Choose…</option>
                 {current === "set_priority"
                   ? PRIORITIES.map((p) => <option key={p}>{p}</option>)
@@ -141,21 +137,22 @@ export default function Actions({ ticket, auth, onDone }: Props) {
             </label>
           )}
           {textLabel && (
-            <label className="block">
+            <label className="block font-medium text-muted">
               {textLabel}
-              <textarea className={field} rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+              <textarea className={INPUT} rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
             </label>
           )}
           <div className="flex gap-2">
-            <button
+            <Button
               data-testid="submit-action"
+              variant={current === "reject" ? "danger" : "primary"}
+              busy={busy}
               disabled={busy || !ready || (current === "approve_assignment" && !ticket.department)}
               onClick={submit}
-              className={`rounded-lg px-4 py-1.5 font-medium text-white disabled:bg-slate-300 ${current === "reject" ? "bg-red-700" : "bg-teal-700"}`}
             >
               {busy ? "Working…" : LABEL[current]}
-            </button>
-            <button className="px-2 text-slate-700 underline" onClick={() => setOpen(null)}>Cancel</button>
+            </Button>
+            <Button variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
           </div>
         </div>
       )}

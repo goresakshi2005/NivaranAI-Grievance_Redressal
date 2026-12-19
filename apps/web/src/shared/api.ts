@@ -51,6 +51,7 @@ export type ComplaintDetail = Complaint & {
   rejection_reason: string | null;
   incident_summary: { ticket_count: number } | null;
   can_explain: boolean;
+  out_of_scope_suspected?: boolean;
   status_history: { status: TicketStatus; ts: string; actor_type: string }[];
   notifications: { channel: string; message: string; ts: string; delivered: boolean }[];
 };

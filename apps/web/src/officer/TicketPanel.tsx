@@ -1,16 +1,43 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import Drawer, { Tabs } from "../ui/Drawer";
+import { Button, Notice, SectionTitle } from "../ui/kit";
+import { ActorIcon, ConfidenceMeter, label, PriorityChip, RouteChip, RuleChip, StatusPill, TraceAnchor } from "../ui/status";
 import Actions from "./Actions";
 import { review, type Contact, type Detail } from "./api";
 import Evidence from "./Evidence";
-import { ACTOR_ICON } from "./AuditLog";
-import { Chip, label, TraceAnchor } from "./QueueTable";
 
 const contact = (c: Contact) => [c.display_name, c.phone, c.email].filter(Boolean).join(", ") || "no contact details given";
 
 type Props = { ticket: Detail; auth: string; onClose: () => void; onDone: () => Promise<void> };
+type Tab = "summary" | "evidence" | "activity";
 
-/** One ticket with its officer actions. M9 adds the full review packet. */
+const share = (value: number) => `${Math.round(value * 100)}%`;
+
+/** Why the confidence is what it is. The value used is the lower of the model's number and the combined one. */
+function Signals({ s }: { s: NonNullable<Detail["confidence_signals"]> }) {
+  const parts: [string, string, string][] = [
+    ["Model's own estimate", share(s.model), "What the AI said about itself"],
+    ["Lead over runner-up", share(s.margin), "How far ahead of the next best category"],
+    ["Similar past cases agree", s.neighbours === null ? "no history" : share(s.neighbours), "Share of the nearest past cases filed under this category"],
+    ["Complaint complete", share(s.complete), "Fewer missing details, more certainty"],
+  ];
+  return (
+    <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="confidence-signals">
+      {parts.map(([name, value, title]) => (
+        <div key={name} title={title} className="rounded-lg bg-raised px-3 py-2">
+          <dt className="text-xs text-muted">{name}</dt>
+          <dd className="font-semibold tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const Block = ({ children }: { children: ReactNode }) => <div className="rounded-xl border border-line p-4">{children}</div>;
+
+/** One ticket, opened over the queue: what it says, why it was routed this way, and what the officer can do. */
 export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
+  const [tab, setTab] = useState<Tab>("summary");
   const [showOriginal, setShowOriginal] = useState(false);
   const [revealed, setRevealed] = useState<Contact | null>(null);
   const [failed, setFailed] = useState(false);
@@ -26,88 +53,129 @@ export default function TicketPanel({ ticket, auth, onClose, onDone }: Props) {
       setFailed(true);
     }
   }
+
+  const header = (
+    <>
+      <h2 className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xl font-semibold">{ticket.ticket_id}</span>
+        <StatusPill status={ticket.status} />
+        <PriorityChip priority={ticket.priority_label} score={ticket.priority_score} />
+        <RouteChip route={ticket.route} />
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        {ticket.category ? ticket.category.subcategory : "Not classified"} · {[ticket.locality, ticket.taluka].filter(Boolean).join(", ") || "place unknown"}
+      </p>
+    </>
+  );
+
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 text-sm" aria-label={ticket.ticket_id}>
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">{ticket.ticket_id} <span className="text-sm font-normal text-slate-600">{label(ticket.status)}</span></h2>
-        <button className="text-teal-800 underline" onClick={onClose}>Close</button>
-      </div>
-      <div className="mt-3 grid gap-6 md:grid-cols-2">
-        <div className="space-y-3">
-          <div>
-            <h3 className="font-medium">Summary {!ticket.needs_summary && <span className="font-normal text-slate-500">(AI-generated, may contain mistakes)</span>}</h3>
+    <Drawer title={ticket.ticket_id} header={header} onClose={onClose} footer={<Actions ticket={ticket} auth={auth} onDone={onDone} />}>
+      <Tabs tabs={[["summary", "Summary"], ["evidence", "Evidence"], ["activity", `Activity (${ticket.audit.length})`]]} value={tab} onChange={setTab} />
+      {tab === "summary" && (
+        <div className="mt-4 space-y-4 text-sm">
+          <Block>
+            <SectionTitle note={ticket.needs_summary ? undefined : "(AI-generated, may contain mistakes)"}>Summary</SectionTitle>
             <p className="mt-1 break-words">{ticket.summary}</p>
-          </div>
-          {ticket.original_text === null ? (
-            <p className="text-slate-600">The original text is hidden because this category protects the citizen's identity.</p>
-          ) : (
-            <div>
-              <button className="text-teal-800 underline" onClick={() => setShowOriginal((v) => !v)}>{showOriginal ? "Hide" : "Show"} original text</button>
-              {showOriginal && <p className="mt-1 whitespace-pre-wrap break-words rounded bg-slate-50 p-2">{ticket.original_text}</p>}
+            {ticket.original_text === null ? (
+              <p className="mt-2 text-muted">The original text is hidden because this category protects the citizen's identity.</p>
+            ) : (
+              <div className="mt-2">
+                <Button variant="link" onClick={() => setShowOriginal((v) => !v)}>{showOriginal ? "Hide" : "Show"} original text</Button>
+                {showOriginal && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-raised p-3">{ticket.original_text}</p>}
+              </div>
+            )}
+            <p className="mt-3">Citizen: {typeof c !== "string" ? contact(c) : revealed ? contact(revealed) : c}</p>
+            {ticket.can_reveal_contact && !revealed && (
+              <Button data-testid="reveal" variant="link" className="mt-1" onClick={() => void reveal()}>Reveal contact (this is logged)</Button>
+            )}
+            {failed && <Notice className="mt-2">The contact details could not be opened.</Notice>}
+            <p className="mt-2 text-muted">{ticket.needs_summary ? "Mood: not assessed." : `Mood: ${ticket.sentiment}.`} Urgency: {ticket.urgency}.</p>
+          </Block>
+
+          {ticket.repeat_of && (
+            <Notice tone="warn" role="note">Reported again: the same problem in the same place was closed as <strong className="font-mono">{ticket.repeat_of}</strong>. The earlier fix may not have held.</Notice>
+          )}
+          {ticket.out_of_scope_suspected && !ticket.category && (
+            <Notice tone="warn" role="note">
+              The AI found no category that fits, so this may be outside what this office handles. You decide.
+              {k && k.nearest_departments.length > 0 && <> Closest departments by description (a weak hint): {k.nearest_departments.map((d) => d.department).join(", ")}.</>}
+            </Notice>
+          )}
+          {(ticket.disputes.length > 0 || ticket.escalations.some((e) => e.kind !== "dispute")) && (
+            <div className="space-y-2">
+              {ticket.disputes.map((d) => (
+                <Notice key={d.ts} tone="warn" role="note" className="break-words">The citizen disputed the fix ({new Date(d.ts).toLocaleString("en-IN")}): {d.reason}</Notice>
+              ))}
+              {ticket.escalations.filter((e) => e.kind !== "dispute").map((e) => (
+                <Notice key={e.id} role="note" className="break-words">{e.kind === "recurrence" ? "Hotspot" : `Escalation level ${e.level}`}: {e.reason}</Notice>
+              ))}
             </div>
           )}
-          <div>
-            <p>Citizen: {typeof c !== "string" ? contact(c) : revealed ? contact(revealed) : c}</p>
-            {ticket.can_reveal_contact && !revealed && (
-              <button data-testid="reveal" className="mt-1 text-teal-800 underline" onClick={() => void reveal()}>Reveal contact (this is logged)</button>
-            )}
-            {failed && <p role="alert" className="text-red-800">The contact details could not be opened.</p>}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Block>
+              <SectionTitle>Routing</SectionTitle>
+              <p className="mt-1">{ticket.assignee ? `Assigned to: ${ticket.assignee}` : `Proposed department: ${ticket.department?.name ?? "none"}`}</p>
+              {ticket.webhooks.map((w) => (
+                <p key={w.id} className="mt-1 text-muted">
+                  Mock {label(w.kind)} {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
+                </p>
+              ))}
+              {ticket.resolution_text && (
+                <p className="mt-2 break-words">{["RESOLVED_PENDING_CONFIRMATION", "CLOSED"].includes(ticket.status) ? "Resolution" : "Disputed resolution"}: {ticket.resolution_text}</p>
+              )}
+              {ticket.trace_url && <p className="mt-2">Public decision trace: <TraceAnchor url={ticket.trace_url} label={`Trace of ${ticket.ticket_id}`} /></p>}
+            </Block>
+            <Block>
+              <SectionTitle>Priority: {ticket.priority_label} <span className="font-normal text-faint">score {ticket.priority_score}</span></SectionTitle>
+              <dl className="mt-2 grid grid-cols-2 gap-2">
+                {([["Severity", terms.severity], ["Urgency", terms.urgency], ["Area affected", terms.scope], ["People reporting", terms.people_reporting]] as const).map(([name, value]) => (
+                  <div key={name} className="rounded-lg bg-raised px-3 py-2">
+                    <dt className="text-xs text-muted">{name}</dt>
+                    <dd className="font-semibold tabular-nums">+{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Block>
           </div>
-          <p>{ticket.needs_summary ? "Mood: not assessed." : `Mood: ${ticket.sentiment}.`} Urgency: {ticket.urgency}.</p>
-          <p>{ticket.assignee ? `Assigned to: ${ticket.assignee}` : `Proposed department: ${ticket.department?.name ?? "none"}`}</p>
-          {ticket.webhooks.map((w) => (
-            <p key={w.id}>
-              Mock {label(w.kind)} {w.mock_webhook_id}: {w.response_code !== null && w.response_code < 300 ? "delivered" : `failed (${w.response_code ?? "no answer"})`}
-            </p>
-          ))}
-          {ticket.disputes.map((d) => (
-            <p key={d.ts} className="break-words rounded bg-amber-50 p-2">The citizen disputed the fix ({new Date(d.ts).toLocaleString("en-IN")}): {d.reason}</p>
-          ))}
-          {ticket.escalations.filter((e) => e.kind !== "dispute").map((e) => (
-            <p key={e.id} className="break-words text-red-900">{e.kind === "recurrence" ? "Hotspot" : `Escalation level ${e.level}`}: {e.reason}</p>
-          ))}
-          {ticket.trace_url && <p>Public decision trace: <TraceAnchor url={ticket.trace_url} label={`Trace of ${ticket.ticket_id}`} /></p>}
-          {ticket.resolution_text && <p className="break-words">{["RESOLVED_PENDING_CONFIRMATION", "CLOSED"].includes(ticket.status) ? "Resolution" : "Disputed resolution"}: {ticket.resolution_text}</p>}
-          <div>
-            <h3 className="font-medium">
-              Category: {ticket.category ? `${ticket.category.subcategory} (${ticket.category.id})` : "not classified"}
-              {ticket.confidence !== null && k?.by === "AI_SYSTEM" && <span className="font-normal text-slate-500"> AI confidence {Math.round(ticket.confidence * 100)}%, an estimate</span>}
-            </h3>
-            {k && <p className="mt-1 break-words">{k.rationale}</p>}
+
+          <Block>
+            <SectionTitle>Category: {ticket.category ? `${ticket.category.subcategory} (${ticket.category.id})` : "not classified"}</SectionTitle>
+            {ticket.confidence !== null && k?.by === "AI_SYSTEM" && (
+              <p className="mt-1 flex items-center gap-2 text-muted">AI confidence <ConfidenceMeter value={ticket.confidence} /> an estimate</p>
+            )}
+            {ticket.confidence_signals && k?.by === "AI_SYSTEM" && <Signals s={ticket.confidence_signals} />}
+            {k && <p className="mt-2 break-words">{k.rationale}</p>}
             {k && k.alternatives.length > 0 && (
-              <p className="text-slate-600">Also considered: {k.alternatives.map((a) => `${a.subcategory ?? a.category_id} (${Math.round(a.confidence * 100)}%)`).join(", ")}</p>
+              <p className="mt-1 text-muted">Also considered: {k.alternatives.map((a) => `${a.subcategory ?? a.category_id} (${Math.round(a.confidence * 100)}%)`).join(", ")}</p>
             )}
-          </div>
-          <div>
-            <h3 className="font-medium">Priority: {ticket.priority_label} <span className="font-normal text-slate-500">score {ticket.priority_score}</span></h3>
-            <p className="text-slate-600">Severity {terms.severity} + urgency {terms.urgency} + area affected {terms.scope} + people reporting {terms.people_reporting}</p>
-          </div>
-          <div>
-            <h3 className="font-medium">Policy rules applied</h3>
-            <ul className="mt-1 space-y-2">
+          </Block>
+
+          <Block>
+            <SectionTitle>Policy rules applied</SectionTitle>
+            <ul className="mt-2 space-y-2">
               {ticket.rules.map((r) => (
-                <li key={r.id}><Chip>{r.id}</Chip> {r.meaning}</li>
+                <li key={r.id} className="flex flex-wrap items-baseline gap-2"><RuleChip id={r.id} /> <span>{r.meaning}</span></li>
               ))}
             </ul>
-          </div>
+          </Block>
         </div>
-        <div>
-          <h3 className="font-medium">What happened</h3>
-          <ol className="mt-1 space-y-2 border-l-2 border-slate-200 pl-3">
-            {ticket.audit.map((a) => (
-              <li key={a.audit_id}>
-                <p className="text-xs text-slate-500">
-                  {ACTOR_ICON[a.actor_type]} {new Date(a.ts).toLocaleString("en-IN")} · {label(a.actor_type)} · {label(a.action)}
-                  {a.confidence !== null && ` · ${Math.round(a.confidence * 100)}%`}
-                </p>
-                <p className="break-words">{a.reason}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-      <Evidence ticket={ticket} auth={auth} onDone={onDone} />
-      <Actions ticket={ticket} auth={auth} onDone={onDone} />
-    </section>
+      )}
+      {tab === "evidence" && <Evidence ticket={ticket} auth={auth} onDone={onDone} />}
+      {tab === "activity" && (
+        <ol className="mt-4 space-y-4 border-l-2 border-line pl-4 text-sm">
+          {ticket.audit.map((a) => (
+            <li key={a.audit_id} className="relative">
+              <span className="absolute -left-[1.4rem] top-1 size-2.5 rounded-full bg-brand ring-4 ring-surface" aria-hidden />
+              <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-faint">
+                <ActorIcon actor={a.actor_type} /> {new Date(a.ts).toLocaleString("en-IN")} · {label(a.actor_type)} · {label(a.action)}
+                {a.confidence !== null && ` · ${Math.round(a.confidence * 100)}%`}
+              </p>
+              <p className="break-words">{a.reason}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Drawer>
   );
 }

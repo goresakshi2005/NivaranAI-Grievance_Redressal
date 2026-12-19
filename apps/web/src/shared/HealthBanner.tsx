@@ -8,10 +8,10 @@ export default function HealthBanner({ citizenText }: { citizenText?: string }) 
     api.health().then(setHealth).catch(() => setHealth(null));
   }, []);
   if (health === "loading") return null;
-  if (!health) return <div className="bg-red-100 text-red-800 text-sm px-4 py-2">API not reachable</div>;
+  if (!health) return <div role="alert" className="bg-danger-soft px-4 py-2 text-sm text-danger-text">API not reachable</div>;
   if (health.llm !== "ok")
     return (
-      <div className="bg-amber-100 text-amber-900 text-sm px-4 py-2">
+      <div role="status" className="bg-warn-soft px-4 py-2 text-sm text-warn-text">
         {citizenText ?? `LLM is ${health.llm}: every ticket will be routed to a human officer (rule R7_LLM_UNAVAILABLE).`}
       </div>
     );

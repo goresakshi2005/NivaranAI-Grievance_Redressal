@@ -4,6 +4,7 @@ import { review, type QueueFilter } from "./api";
 import QueueFilters from "./QueueFilters";
 import QueueTable from "./QueueTable";
 import TicketPanel from "./TicketPanel";
+import { Skeleton } from "../ui/kit";
 import WithToken, { Alert, useRefusal } from "./WithToken";
 
 export default function Queue() {
@@ -32,7 +33,7 @@ function SignedIn({ auth, onRefused }: { auth: string; onRefused: () => void }) 
           }}
         />
       )}
-      {queue.data ? <QueueTable tickets={queue.data} selected={selected} onSelect={setSelected} /> : queue.error === null && <p className="text-slate-600">Loading…</p>}
+      {queue.data ? <QueueTable tickets={queue.data} selected={selected} onSelect={setSelected} /> : queue.error === null && <Skeleton rows={6} />}
     </div>
   );
 }

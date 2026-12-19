@@ -6,7 +6,7 @@ import uuid
 from sqlalchemy import select
 
 from app.agents.state import GraphState
-from app.db.models import Category, Incident, IncidentLink, Notification, Ticket
+from app.db.models import Category, Incident, IncidentLink, Insight, Notification, Ticket
 from app.db.session import SessionLocal
 from app.services.audit import write_audit
 from app.services.duplicates import find_candidates
@@ -38,11 +38,35 @@ def _to_notify(db, incident: Incident, category: Category) -> list[str]:
     ).order_by(IncidentLink.ticket_id)))
 
 
+def _repeat(db, ticket: Ticket, category: Category) -> str | None:
+    """A ticket for the same problem that was closed not long ago. Officers are told; priority is not changed."""
+    if ticket.repeat_of:
+        return ticket.repeat_of
+    earlier = next((c for c in find_candidates(
+        db, ticket.embedding, taluka=ticket.taluka, locality=ticket.locality, at=ticket.created_at,
+        category_id=category.category_id, exclude=ticket.ticket_id, closed=True,
+    ) if c.matches), None)
+    if earlier is None:
+        return None
+    ticket.repeat_of = earlier.ticket.ticket_id
+    if not (category.sensitive or category.identity_hiding):  # a sensitive repeat is shown on the ticket only
+        place = mask_pii(ticket.locality or ticket.taluka or "unknown place")
+        db.add(Insight(
+            kind="repeat_failure", made_by="AI_SYSTEM", score=earlier.similarity,
+            scope={"category_id": category.category_id, "taluka": ticket.taluka, "locality": ticket.locality,
+                   "ticket_ids": [earlier.ticket.ticket_id, ticket.ticket_id]},
+            title=f"Reported again after closing: {category.subcategory}, {place}",
+            body=f"{earlier.ticket.ticket_id} was closed and {ticket.ticket_id} now reports the same problem in the same place.",
+        ))
+    return ticket.repeat_of
+
+
 def dedup(state: GraphState) -> GraphState:
     ticket_id, category_id = state["ticket_id"], state.get("category_id")
     with SessionLocal() as db:
         incident: Incident | None = None
         candidates, notify = [], []
+        repeat_of: str | None = None
         own = db.get(Ticket, ticket_id)
         if own.incident_id:  # a disputed ticket keeps its group
             incident = refresh_incident(db, own.incident_id, reprioritise=True)
@@ -76,13 +100,16 @@ def dedup(state: GraphState) -> GraphState:
             if incident:
                 refresh_incident(db, incident.incident_id, reprioritise=True)
                 notify = _to_notify(db, incident, category)
+            repeat_of = _repeat(db, ticket, category)
+            if repeat_of:
+                reason += f" The same problem was closed recently as {repeat_of}: the fix may not have held."
         logged = [{"ticket_id": c.ticket.ticket_id, "similarity": c.similarity, "needed": c.threshold}
                   for c in candidates[:MAX_LOGGED_CANDIDATES]]
         incident_id = str(incident.incident_id) if incident else None
         write_audit(
             db, actor_type="AI_SYSTEM", actor_id="dedup", step="dedup", action=action, ticket_id=ticket_id,
             affected_record=f"tickets/{ticket_id}", reason=reason,
-            output={"candidates": logged, "incident": incident_id and display_id(incident_id)},
+            output={"candidates": logged, "incident": incident_id and display_id(incident_id), "repeat_of": repeat_of},
         )
         db.commit()
     return {"incident_id": incident_id, "duplicate_candidates": logged, "newly_linked": notify}

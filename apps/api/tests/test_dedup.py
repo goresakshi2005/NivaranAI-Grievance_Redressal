@@ -141,7 +141,7 @@ def test_not_duplicates(file_ticket, other):
 
 def test_window(file_ticket, db):
     a = file_ticket(leak(0), category("C003"))
-    hours = settings.DEDUP_WINDOW_HOURS + 1
+    hours = int(duplicates.window_for(db, "C003").total_seconds() // 3600) + 1
     db.execute(text("UPDATE tickets SET created_at = created_at - make_interval(hours => :h) WHERE ticket_id = :t"), {"h": hours, "t": a.id})
     db.commit()
     assert file_ticket(leak(1), category("C003")).packet()["incident"]["count"] == 1
