@@ -20,6 +20,7 @@ _test = _base if _base.database.endswith("_test") else _base.set(database=f"{_ba
 os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
 os.environ["ANTHROPIC_API_KEY"] = os.environ["GEMINI_API_KEY"] = ""
 os.environ["LLM_PROVIDER"], os.environ["LLM_MAX_CALLS_PER_MINUTE"] = "anthropic", "0"  # tests/test_gemini.py covers the other
+os.environ["INSIGHTS_JOB_INTERVAL_SECONDS"] = "0"
 os.environ["SLA_JOB_INTERVAL_SECONDS"] = "0"  # tests run the predictor themselves
 # The fake AI gives whatever category a test asks for, whatever the text says, so the check against similar past cases
 # would overrule it. Tests of that check switch it on themselves (tests/test_confidence.py).

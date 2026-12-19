@@ -154,6 +154,43 @@ export type ActionBody = {
   priority?: string;
 };
 
+export type Insight = {
+  id: number;
+  kind: "surge" | "quiet_area" | "repeat_failure" | "incident_brief" | "daily_briefing";
+  scope: Record<string, unknown>;
+  title: string;
+  body: string;
+  made_by: string;
+  created_at: string;
+};
+
+export type Analytics = {
+  range: { days: number; since: string; until: string; department_id: string | null };
+  totals: { received: number; open: number; closed: number; rejected: number };
+  rates: {
+    median_resolve_days: number | null; closed_n: number; sla_compliance: number | null; sla_n: number;
+    ai_lane_share: number | null; decided_n: number; reopen_rate: number | null; reached_fix_n: number;
+  };
+  volume: { day: string; auto: number; human: number }[];
+  by_category: { category_id: string | null; name: string; count: number }[];
+  by_department: { department_id: string | null; name: string; received: number; open: number; overdue: number; breach_share: number | null; median_age_days: number | null }[];
+  by_assignee: { assignee: string; open: number }[];
+};
+
+export type HeatGrid = {
+  talukas: string[];
+  categories: { category_id: string; name: string; open: number }[];
+  cells: { taluka: string; category_id: string; count: number; ticket_ids: string[]; incidents: string[] }[];
+  max: number;
+  left_out: { protected: number; no_place_or_category: number };
+};
+
+export type Overview = {
+  tiles: { new_today: number; open: number; waiting_for_officer: number; high_risk: number; overdue: number; awaiting_confirmation: number };
+  at_risk: { ticket_id: string; department: string | null; status: string; risk_score: number; risk_label: RiskLabel; sla_used: number; overdue: boolean; escalation_level: number }[];
+  insights: Insight[];
+};
+
 const KEY = "nivaran.officer_token";
 
 export const token = {
@@ -202,6 +239,12 @@ export const review = {
   act: (auth: string, id: string, body: ActionBody) =>
     call<{ status: string; warning: string | null }>(`review/${encodeURIComponent(id)}/action`, auth, body),
   board: (auth: string) => call<Board>("sla/board", auth),
+  analytics: (auth: string, days: string, department_id: string) => call<Analytics>(`analytics${query({ days, department_id })}`, auth),
+  heatGrid: (auth: string) => call<HeatGrid>("analytics/heatgrid", auth),
+  overview: (auth: string) => call<Overview>("analytics/overview", auth),
+  insights: (auth: string) => call<Insight[]>("insights", auth),
+  runInsights: (auth: string) => call<{ surges: number; quiet_areas: number }>("insights/run", auth, {}),
+  dismissInsight: (auth: string, id: number) => call<{ dismissed: boolean }>(`insights/${id}/dismiss`, auth, {}),
   runPredictor: (auth: string) => call<{ evaluated: number; escalated: string[]; new_hotspots: number }>("sla/run", auth, {}),
   coordinationCase: (auth: string, id: string) => call<{ ticket_id: string }>("sla/coordination-case", auth, { ticket_id: id }),
   simulateComplete: (auth: string, id: string) => call<{ status: string }>("admin/simulate/department-complete", auth, { ticket_id: id }),

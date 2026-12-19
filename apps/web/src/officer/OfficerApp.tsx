@@ -1,25 +1,35 @@
-import { Activity, Layers, ListChecks, ScrollText, ShieldAlert, SlidersHorizontal, Timer, type LucideIcon } from "lucide-react";
-import { useEffect, useState, type ReactElement } from "react";
+import { Activity, ChartColumn, Grid3x3, Layers, LayoutDashboard, ListChecks, ScrollText, ShieldAlert, SlidersHorizontal, Timer, type LucideIcon } from "lucide-react";
+import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
 import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api, type Health } from "../shared/api";
 import HealthBanner from "../shared/HealthBanner";
-import { Logo, ThemeSwitch } from "../ui/kit";
+import { Logo, Skeleton, ThemeSwitch } from "../ui/kit";
 import AuditLog from "./AuditLog";
 import Categories from "./Categories";
+import Hotspots from "./Hotspots";
 import Incidents from "./Incidents";
+import Overview from "./Overview";
 import Queue from "./Queue";
 import RedTeam from "./RedTeam";
 import SlaBoard from "./SlaBoard";
 import Traces from "./Traces";
+
+// The chart library is large and only this page draws with it, so it is fetched when the page is opened.
+const Analytics = lazy(() => import("./Analytics"));
 
 type Page = { path: string; name: string; blurb: string; icon: LucideIcon; element: ReactElement };
 
 // One list drives the sidebar, the routes and the page headings.
 const GROUPS: [string, Page[]][] = [
   ["Work", [
-    { path: "", name: "Review queue", blurb: "Open complaints, highest priority first. Select a ticket to act on it.", icon: ListChecks, element: <Queue /> },
+    { path: "", name: "Overview", blurb: "Where things stand right now, and what is worth a look first.", icon: LayoutDashboard, element: <Overview /> },
+    { path: "queue", name: "Review queue", blurb: "Open complaints, highest priority first. Select a ticket to act on it.", icon: ListChecks, element: <Queue /> },
     { path: "incidents", name: "Incidents", blurb: "Complaints about one problem, grouped. Each keeps its own number and status.", icon: Layers, element: <Incidents /> },
     { path: "sla", name: "SLA board", blurb: "Which tickets are about to run late, where problems repeat and where work piles up.", icon: Timer, element: <SlaBoard /> },
+  ]],
+  ["Insight", [
+    { path: "analytics", name: "Analytics", blurb: "How many complaints came in, where they went and how long they took. Counts only.", icon: ChartColumn, element: <Analytics /> },
+    { path: "hotspots", name: "Hotspots", blurb: "Where open complaints are piling up, unusual rises, and places that have gone quiet.", icon: Grid3x3, element: <Hotspots /> },
   ]],
   ["Trust", [
     { path: "traces", name: "Traces", blurb: "The public decision trace of every complaint.", icon: Activity, element: <Traces /> },
@@ -62,7 +72,7 @@ export default function OfficerApp() {
           ))}
         </nav>
         <div className="hidden items-center justify-between border-t border-line px-4 py-3 text-sm lg:flex">
-          <Link className="text-muted underline underline-offset-2 hover:text-ink" to="/citizen">Citizen app</Link>
+          <span className="flex gap-3"><Link className="text-muted underline underline-offset-2 hover:text-ink" to="/citizen">Citizen app</Link><Link className="text-muted underline underline-offset-2 hover:text-ink" to="/public">Open figures</Link></span>
           <ThemeSwitch label="Switch between light and dark" />
         </div>
       </aside>
@@ -76,9 +86,11 @@ export default function OfficerApp() {
           <Services />
         </header>
         <main className="px-4 py-5 md:px-8 md:py-6">
+          <Suspense fallback={<Skeleton rows={6} />}>
           <Routes>
             {PAGES.map((p) => (p.path === "" ? <Route key="index" index element={p.element} /> : <Route key={p.path} path={p.path} element={p.element} />))}
           </Routes>
+          </Suspense>
         </main>
       </div>
     </div>

@@ -53,6 +53,20 @@ class Settings(BaseSettings):
     RECURRENCE_WINDOW_DAYS: int = 30
     # Days after a proposed resolution before the citizen is reminded once. After twice that an officer may close it.
     CONFIRM_REMINDER_DAYS: int = 3
+    # Insight (docs/DECISIONS.md #115 to #119).
+    SMALL_CELL_MIN: int = 3  # a public count below this is not shown
+    REPORT_UTC_OFFSET_MINUTES: int = 330  # day boundaries in charts: India Standard Time
+    INSIGHTS_JOB_INTERVAL_SECONDS: int = 3600  # 0 switches the job off
+    SURGE_WINDOW_HOURS: int = 72
+    SURGE_MIN_COUNT: int = 5
+    SURGE_P_VALUE: float = 0.01
+    QUIET_PERIOD_DAYS: int = 30
+    QUIET_MIN_EXPECTED: float = 5.0
+    QUIET_P_VALUE: float = 0.05
+    # List prices of the model in use, per million tokens. Unset: the cost meter shows tokens only.
+    LLM_PRICE_INPUT_USD: float | None = None
+    LLM_PRICE_OUTPUT_USD: float | None = None
+    USD_INR: float | None = None
     RECURRENCE_MIN_COUNT: int = 3
     SLA_RISK_ESCALATE_AT: float = 0.80
     SLA_ESCALATE_MIN_ELAPSED: float = 0.75  # share of the SLA that must have passed, docs/DECISIONS.md #63

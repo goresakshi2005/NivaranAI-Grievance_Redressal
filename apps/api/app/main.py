@@ -12,7 +12,8 @@ from fastapi.responses import JSONResponse
 from app import observability
 from app.config import settings
 from app.db.session import SessionLocal, apply_schema
-from app.routers import admin, audit, grievances, incidents, intake, meta, review, sla, traces, webhooks
+from app.services.insights import scheduled_insights
+from app.routers import admin, analytics, audit, grievances, incidents, insights, intake, meta, public, review, sla, traces, webhooks
 from app.seed.embed_history import embed_missing_history, history_embedding_count
 from app.seed.load_csvs import load_all
 from app.services.sla_predictor import scheduled_run
@@ -37,6 +38,8 @@ async def lifespan(app: FastAPI):
     scheduler = BackgroundScheduler(timezone="UTC")
     if settings.SLA_JOB_INTERVAL_SECONDS > 0:
         scheduler.add_job(scheduled_run, "interval", seconds=settings.SLA_JOB_INTERVAL_SECONDS, max_instances=1, coalesce=True)
+    if settings.INSIGHTS_JOB_INTERVAL_SECONDS > 0:
+        scheduler.add_job(scheduled_insights, "interval", seconds=settings.INSIGHTS_JOB_INTERVAL_SECONDS, max_instances=1, coalesce=True)
     scheduler.start()
     yield
     scheduler.shutdown(wait=False)
@@ -59,6 +62,9 @@ app.include_router(incidents.router)
 app.include_router(traces.router)
 app.include_router(sla.router)
 app.include_router(audit.router)
+app.include_router(analytics.router)
+app.include_router(insights.router)
+app.include_router(public.router)
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:

@@ -173,6 +173,7 @@ function Home({ t, onStart, onTrack }: { t: Strings; onStart: () => void; onTrac
           <Button data-testid="track-go" type="submit" disabled={!TICKET.test(id)}><Search className="size-4" aria-hidden />{t.trackGo}</Button>
         </div>
       </form>
+      <p className="text-center text-sm"><Link data-testid="public-link" className="text-brand-text underline underline-offset-2 hover:no-underline" to="/public">{t.publicLink}</Link></p>
     </div>
   );
 }

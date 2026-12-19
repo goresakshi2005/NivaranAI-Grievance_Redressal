@@ -383,3 +383,40 @@ scenario A varies between medium and high.
 114. **The citizen's first screen** has the headline, three steps, the start button and a field to open a complaint
      by number. "Speak your complaint" appears only while speech-to-text is on. The consent notice from the plan
      comes with feature #17 (N8), which defines what is consented to.
+
+## 2026-12-19 (phase 2, milestone N4)
+
+115. **Officer analytics show real counts, also small ones; the public page does not** (features #5, #6). Plan rule
+     5 said both hide any cell under 3. An officer can already open every ticket in the queue, and with the volumes
+     of a demo nearly every cell is 1 or 2, so the page would be blank. What the officer pages do keep: sensitive
+     and identity-hiding categories are counted only in totals and by department, as one row "Protected
+     categories", and are left out of the heat grid (the grid says how many it left out). The numbers are counted
+     in Python from one query per page, not in SQL as planned; the tests compare them with direct SQL counts.
+     Days in charts follow `REPORT_UTC_OFFSET_MINUTES` (330, India Standard Time).
+116. **Public figures: counts only, nothing under `SMALL_CELL_MIN` (3), no sensitive complaint by place**
+     (feature #29). `GET /api/public/stats` needs no login. A count of 1 or 2 is sent as null; a share is sent only
+     when its group and both of its parts are 0 or at least 3; a taluka is named only for complaints whose category
+     is known and not protected. Departments are shown, as the rule allows, including one that handles only
+     protected categories. "Disputes upheld" from the plan is shown as the reopen rate: the data has no field that
+     says a dispute was upheld.
+117. **An unusual rise is a count the history makes unlikely** (feature #27). Each hour, for every category and
+     taluka with at least `SURGE_MIN_COUNT` (5) complaints in `SURGE_WINDOW_HOURS` (72), the expected count is the
+     history's own rate for that pair; a Poisson tail below `SURGE_P_VALUE` (0.01) writes one `surge` insight and a
+     scheduler audit row. Protected categories are skipped. A note, dismissed or not, is not written again within
+     the window. No ticket is touched. The existing hotspot rule (3 in one locality in 30 days) is unchanged.
+118. **A quiet area is compared with its own past, and only when there is enough to compare** (feature #28, plan
+     decision 6). A locality is listed when its expected count in `QUIET_PERIOD_DAYS` (30), from its share of the
+     history, is at least `QUIET_MIN_EXPECTED` (5) and a binomial test puts what was actually seen below
+     `QUIET_P_VALUE` (0.05). With 51 localities that needs roughly 250 complaints in the period, so the demo shows
+     none; that is the honest answer for 20 complaints. The note says it is a prompt for outreach, not proof.
+119. **The cost meter shows tokens, and money only when a price is set** (feature #31). `LLM_PRICE_INPUT_USD`,
+     `LLM_PRICE_OUTPUT_USD` and `USD_INR` have no default: a price written into the code would be a guess. Without
+     them the page says no list price is set. The research figures the plan wanted beside it are not shown, since
+     they are not in the data.
+120. **Charts:** `recharts` 3.11.3 for the daily chart; ranked bars and the heat grid are plain HTML. Two series
+     colours and one blue ramp, as CSS variables with their own dark-theme steps. The pair was checked for
+     colour-blind separation on both surfaces (worst case 26.6 light, 27.5 dark, target 8). Every chart has hover
+     details, and the daily chart has its numbers as a table. The heat grid is a grid because the data has no
+     coordinates (plan decision 5); the map layer waits for GPS (#21).
+121. **The officer console opens on the Overview; the review queue moved to `/officer/queue`.** The daily
+     briefing on the Overview comes with feature #37 (N6).
